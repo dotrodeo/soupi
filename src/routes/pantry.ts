@@ -13,7 +13,7 @@ router.get(
     prefix,
     requireAuth(),
     withHousehold(),
-    handle((req) => pantryService.getPantries(req.household.id)),
+    handle((req) => pantryService.getDefaultPantry(req.household.id)),
 );
 
 router.post(

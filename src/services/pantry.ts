@@ -41,8 +41,12 @@ export async function getAllPantryItems(
     });
 }
 
-export async function getPantries(householdId: number): Promise<Pantry> {
-    // TODO: Get user's default pantry
+/**
+ * The household's pantry (soupi#26). A household has one pantry, created with
+ * `isDefault` when the household is; if there were ever more, the default one
+ * wins, then the oldest.
+ */
+export async function getDefaultPantry(householdId: number): Promise<Pantry> {
     return prisma.pantry.findFirstOrThrow({
         include: {
             itemCategories: { orderBy: { sortOrder: 'asc' }, where: { deletedAt: null } },
@@ -52,7 +56,8 @@ export async function getPantries(householdId: number): Promise<Pantry> {
                 where: { deletedAt: null },
             },
         },
-        where: { householdId },
+        orderBy: [{ isDefault: 'desc' }, { id: 'asc' }],
+        where: { deletedAt: null, householdId },
     });
 }
 

@@ -1,5 +1,3 @@
-import { ItemCategory } from '@prisma/client';
-
 import prisma from '../../prisma';
 import { SSEMessageType } from '../../utils/constants';
 import { broadcast } from '../../utils/sse';
@@ -60,28 +58,4 @@ export async function addToList(
             return { added: flagged.count + created.count };
         },
     );
-}
-
-export async function getListByCategory(
-    householdId: number,
-    pantryId: number,
-): Promise<ItemCategory[]> {
-    return prisma.itemCategory.findMany({
-        include: {
-            pantryItems: {
-                where: { deletedAt: null },
-            },
-        },
-        orderBy: { sortOrder: 'asc' },
-        where: {
-            deletedAt: null,
-            pantry: { householdId },
-            pantryId,
-            pantryItems: {
-                some: {
-                    deletedAt: null,
-                },
-            },
-        },
-    });
 }
