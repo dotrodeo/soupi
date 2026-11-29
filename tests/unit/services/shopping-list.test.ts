@@ -1,6 +1,5 @@
 import { beforeEach, vi } from 'vitest';
 
-import { mockCategory, mockPantryItem } from '../../fixtures/pantry';
 import { prismaMock } from '../../mocks/prisma';
 
 vi.mock('../../../prisma', () => ({ default: prismaMock }));

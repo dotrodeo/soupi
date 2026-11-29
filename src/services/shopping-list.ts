@@ -1,5 +1,3 @@
-import { ItemCategory } from '@prisma/client';
-
 import prisma from '../../prisma';
 import { SSEMessageType } from '../../utils/constants';
 import { broadcast } from '../../utils/sse';
