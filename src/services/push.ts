@@ -1,10 +1,16 @@
 // Push subscriptions (one per browser per device) and the timer alerts each
 // device has pending (sous-web#22).
 import prisma from '../../prisma';
+import logger from '../../utils/logger';
 import { arm, disarm } from './timer-scheduler';
 
 /** At most this many pending timers per user, across their devices. */
 export const MAX_TIMERS = 20;
+
+/** A subscription not seen for this long is dropped (soupi#22). Apple can answer
+ *  201 for a subscription it has revoked, so a dead device isn't always reported. */
+export const STALE_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
+const PRUNE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 export interface TimerView {
     detail: string;
@@ -63,6 +69,39 @@ export async function listTimers(userId: string, subscriptionId: number): Promis
     return timers.map(view);
 }
 
+/** Deletes subscriptions not seen for STALE_AFTER_MS (by lastUsedAt, else
+ *  createdAt), with their timers. Returns how many were deleted. */
+export async function pruneStaleSubscriptions(now = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - STALE_AFTER_MS);
+    const stale = await prisma.pushSubscription.findMany({
+        select: { id: true, timers: { select: { id: true } } },
+        where: {
+            OR: [{ lastUsedAt: { lt: cutoff } }, { createdAt: { lt: cutoff }, lastUsedAt: null }],
+        },
+    });
+    if (stale.length === 0) return 0;
+    stale.forEach((s) => s.timers.forEach((t) => disarm(t.id)));
+    // Timers go with their subscription (onDelete: Cascade).
+    const { count } = await prisma.pushSubscription.deleteMany({
+        where: { id: { in: stale.map((s) => s.id) } },
+    });
+    return count;
+}
+
+/** Prunes stale subscriptions now and then once a day; call once at start-up. */
+export function startSubscriptionPruning(): NodeJS.Timeout {
+    const run = () =>
+        pruneStaleSubscriptions()
+            .then((count) => {
+                if (count) logger.info({ count }, 'stale push subscriptions removed');
+            })
+            .catch((err) => logger.error({ err }, 'pruning push subscriptions failed'));
+    void run();
+    const timer = setInterval(run, PRUNE_EVERY_MS);
+    timer.unref();
+    return timer;
+}
+
 /** Registers this device for the user. A browser that switches accounts keeps its
  *  endpoint, so the subscription moves to the new user and the old user's timers
  *  on it are dropped. */
@@ -79,7 +118,15 @@ export async function upsertSubscription(
         existing.timers.forEach((t) => disarm(t.id));
         await prisma.timerAlert.deleteMany({ where: { subscriptionId: existing.id } });
     }
-    const data = { auth: sub.keys.auth, p256dh: sub.keys.p256dh, userAgent, userId };
+    // lastUsedAt: when the device last registered (every app start while alerts are
+    // on) or got an alert; pruneStaleSubscriptions() goes by it.
+    const data = {
+        auth: sub.keys.auth,
+        lastUsedAt: new Date(),
+        p256dh: sub.keys.p256dh,
+        userAgent,
+        userId,
+    };
     const saved = await prisma.pushSubscription.upsert({
         create: { endpoint: sub.endpoint, ...data },
         update: data,
