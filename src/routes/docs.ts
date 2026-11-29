@@ -535,19 +535,6 @@ registry.registerPath({
 // ─── Shopping List ────────────────────────────────────────────────────────────
 
 registry.registerPath({
-    method: 'get',
-    path: '/household/{householdId}/pantry/{pantryId}/shopping-list',
-    request: { params: pantryParams },
-    responses: {
-        200: { description: 'Items grouped by category that are on the shopping list' },
-        403: { description: 'Access denied' },
-    },
-    security: secured,
-    summary: 'Get shopping list grouped by category',
-    tags: ['Shopping List'],
-});
-
-registry.registerPath({
     method: 'post',
     path: '/household/{householdId}/pantry/{pantryId}/shopping-list',
     request: {

@@ -9,15 +9,6 @@ import * as shoppingListService from '../services/shopping-list';
 const router = Router();
 const prefix = '/household/:householdId/pantry/:pantryId/shopping-list';
 
-router.get(
-    prefix,
-    requireAuth(),
-    withHousehold(),
-    handle((req) =>
-        shoppingListService.getListByCategory(req.household.id, Number(req.params.pantryId)),
-    ),
-);
-
 router.post(
     prefix,
     requireAuth(),
