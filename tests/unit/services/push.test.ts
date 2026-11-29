@@ -6,8 +6,16 @@ vi.mock('../../../prisma/index', () => ({ default: prismaMock }));
 const { arm, disarm } = vi.hoisted(() => ({ arm: vi.fn(), disarm: vi.fn() }));
 vi.mock('../../../src/services/timer-scheduler', () => ({ arm, disarm }));
 
-const { deleteSubscription, deleteTimer, listTimers, MAX_TIMERS, upsertSubscription, upsertTimer } =
-    await import('../../../src/services/push');
+const {
+    deleteSubscription,
+    deleteTimer,
+    listTimers,
+    MAX_TIMERS,
+    pruneStaleSubscriptions,
+    STALE_AFTER_MS,
+    upsertSubscription,
+    upsertTimer,
+} = await import('../../../src/services/push');
 
 const ID = '0b6c5a3e-1d2f-4c4b-9a7e-2f1e3d4c5b6a';
 const keys = { auth: 'a', p256dh: 'p' };
@@ -32,8 +40,21 @@ describe('upsertSubscription()', () => {
 
         expect(await upsertSubscription('user_1', { endpoint, keys }, 'Safari')).toEqual({ id: 7 });
         expect(prismaMock.pushSubscription.upsert).toHaveBeenCalledWith({
-            create: { auth: 'a', endpoint, p256dh: 'p', userAgent: 'Safari', userId: 'user_1' },
-            update: { auth: 'a', p256dh: 'p', userAgent: 'Safari', userId: 'user_1' },
+            create: {
+                auth: 'a',
+                endpoint,
+                lastUsedAt: expect.any(Date),
+                p256dh: 'p',
+                userAgent: 'Safari',
+                userId: 'user_1',
+            },
+            update: {
+                auth: 'a',
+                lastUsedAt: expect.any(Date),
+                p256dh: 'p',
+                userAgent: 'Safari',
+                userId: 'user_1',
+            },
             where: { endpoint },
         });
         expect(prismaMock.timerAlert.deleteMany).not.toHaveBeenCalled();
@@ -197,5 +218,45 @@ describe('deleteTimer()', () => {
         prismaMock.timerAlert.deleteMany.mockResolvedValue({ count: 0 });
         await deleteTimer('user_1', ID);
         expect(disarm).not.toHaveBeenCalled();
+    });
+});
+
+describe('pruneStaleSubscriptions()', () => {
+    const now = new Date('2026-11-29T12:00:00Z');
+    const cutoff = new Date(now.getTime() - STALE_AFTER_MS);
+
+    it('deletes subscriptions not seen for 90 days, and cancels their timers', async () => {
+        prismaMock.pushSubscription.findMany.mockResolvedValue([
+            { id: 3, timers: [{ id: 't1' }, { id: 't2' }] },
+            { id: 4, timers: [] },
+        ] as never);
+        prismaMock.pushSubscription.deleteMany.mockResolvedValue({ count: 2 });
+
+        expect(await pruneStaleSubscriptions(now)).toBe(2);
+
+        expect(prismaMock.pushSubscription.findMany).toHaveBeenCalledWith({
+            select: { id: true, timers: { select: { id: true } } },
+            where: {
+                OR: [
+                    { lastUsedAt: { lt: cutoff } },
+                    { createdAt: { lt: cutoff }, lastUsedAt: null },
+                ],
+            },
+        });
+        expect(disarm.mock.calls.map(([id]) => id)).toEqual(['t1', 't2']);
+        expect(prismaMock.pushSubscription.deleteMany).toHaveBeenCalledWith({
+            where: { id: { in: [3, 4] } },
+        });
+    });
+
+    it('does nothing when none are stale', async () => {
+        prismaMock.pushSubscription.findMany.mockResolvedValue([]);
+
+        expect(await pruneStaleSubscriptions(now)).toBe(0);
+        expect(prismaMock.pushSubscription.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('uses 90 days', () => {
+        expect(STALE_AFTER_MS).toBe(90 * 24 * 60 * 60 * 1000);
     });
 });
