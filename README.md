@@ -33,8 +33,9 @@ connected clients.
 - **Timer alerts.** sous-web registers each running cooking timer, and soupi sends a
   web push to that device when it ends, so the alert arrives with the app closed
   (on iPhone, in the app added to the Home Screen). Pending timers are stored in the
-  database and re-armed when the server restarts. Off unless configured (see
-  [Configuration](#configuration)).
+  database and re-armed when the server restarts. A device that hasn't opened the
+  app (or had an alert) for 90 days loses its subscription in a daily cleanup. Off
+  unless configured (see [Configuration](#configuration)).
 - **Meal plan.** Dated plan days (and an "any time" day) holding recipes and meals.
   A meal is a planned dish that isn't a recipe: a name and the pantry items it needs,
   no amounts, with optional items. Marking it made updates the pantry like a recipe

@@ -2,6 +2,7 @@ import './env'; // Validate environment variables at startup — throws if any a
 import prisma from '../prisma';
 import logger from '../utils/logger';
 import app from './app';
+import { startSubscriptionPruning } from './services/push';
 import { disarmAll, startTimerScheduler } from './services/timer-scheduler';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -11,6 +12,8 @@ const server = app.listen(PORT, HOST, () => {
     logger.info(`🚀 Server running at http://${HOST}:${PORT}`);
     // Re-arm timer alerts that were pending when the server last stopped.
     startTimerScheduler().catch((err) => logger.error({ err }, 'timer alerts not armed'));
+    // Drop push subscriptions of devices that haven't opened Sous for 90 days.
+    startSubscriptionPruning();
 });
 
 // Graceful shutdown: stop accepting connections, disconnect Prisma, then exit.
