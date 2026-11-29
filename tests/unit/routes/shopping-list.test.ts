@@ -15,7 +15,6 @@ vi.mock('../../../prisma/index', () => ({ default: prismaMock }));
 vi.mock('../../../src/services/scraper', () => ({ scrapeRecipe: vi.fn() }));
 vi.mock('../../../src/services/shopping-list', () => ({
     addToList: vi.fn(async () => ({ added: 2 })),
-    getListByCategory: vi.fn(async () => []),
 }));
 
 const { default: app } = await import('../../../src/app');
@@ -54,6 +53,11 @@ describe('POST /household/:householdId/pantry/:pantryId/shopping-list', () => {
             itemIds: [3, 4],
             names: ['fish sauce'],
         });
+    });
+
+    it('has no GET (it listed every pantry item and nothing used it, soupi#25)', async () => {
+        const res = await fetch(`${base}/household/1/pantry/2/shopping-list`);
+        expect(res.status).toBe(404);
     });
 
     it('rejects an empty batch', async () => {

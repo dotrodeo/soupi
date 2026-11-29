@@ -61,27 +61,3 @@ export async function addToList(
         },
     );
 }
-
-export async function getListByCategory(
-    householdId: number,
-    pantryId: number,
-): Promise<ItemCategory[]> {
-    return prisma.itemCategory.findMany({
-        include: {
-            pantryItems: {
-                where: { deletedAt: null },
-            },
-        },
-        orderBy: { sortOrder: 'asc' },
-        where: {
-            deletedAt: null,
-            pantry: { householdId },
-            pantryId,
-            pantryItems: {
-                some: {
-                    deletedAt: null,
-                },
-            },
-        },
-    });
-}

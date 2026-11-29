@@ -11,21 +11,22 @@ vi.mock('../../../utils/sse', () => ({
     ),
 }));
 
-const { deletePantryItem, getAllPantryItems, getPantries, getPantryItem, upsertPantryItem } =
+const { deletePantryItem, getAllPantryItems, getDefaultPantry, getPantryItem, upsertPantryItem } =
     await import('../../../src/services/pantry');
 
-describe('getPantries()', () => {
-    it('returns the first pantry for the household', async () => {
+describe('getDefaultPantry()', () => {
+    it("returns the household's default pantry, then the oldest, skipping deleted ones", async () => {
         prismaMock.pantry.findFirstOrThrow.mockResolvedValue(mockPantry as any);
 
-        const result = await getPantries(1);
+        const result = await getDefaultPantry(1);
 
         expect(prismaMock.pantry.findFirstOrThrow).toHaveBeenCalledWith(
             expect.objectContaining({
                 include: expect.objectContaining({
                     itemCategories: expect.objectContaining({ where: { deletedAt: null } }),
                 }),
-                where: { householdId: 1 },
+                orderBy: [{ isDefault: 'desc' }, { id: 'asc' }],
+                where: { deletedAt: null, householdId: 1 },
             }),
         );
         expect(result.id).toBe(1);
@@ -34,7 +35,7 @@ describe('getPantries()', () => {
     it('throws if no pantry exists', async () => {
         prismaMock.pantry.findFirstOrThrow.mockRejectedValue(new Error('No pantry'));
 
-        await expect(getPantries(99)).rejects.toThrow('No pantry');
+        await expect(getDefaultPantry(99)).rejects.toThrow('No pantry');
     });
 });
 
