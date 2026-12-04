@@ -3,10 +3,18 @@ import prisma from '../../prisma';
 import { broadcast } from '../../utils/sse';
 import { SSEMessageType } from '../../utils/constants';
 
+/**
+ * Returns the household's default pantry.
+ *
+ * Pantries belong to a household, so a user's default pantry is the one
+ * flagged `isDefault` in their current household. If no pantry is flagged
+ * (e.g. older data), fall back to the oldest active pantry. Soft-deleted
+ * pantries are never returned.
+ */
 export async function getPantries(householdId: number): Promise<Pantry> {
-    // TODO: Get user's default pantry
     return prisma.pantry.findFirstOrThrow({
-        where: { householdId },
+        where: { householdId, deletedAt: null },
+        orderBy: [{ isDefault: 'desc' }, { id: 'asc' }],
         include: {
             pantryItems: {
                 where: { deletedAt: null },
