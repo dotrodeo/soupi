@@ -1,511 +1,163 @@
-# REST API Example with Express & Prisma Postgres
+# Soupi
 
-This example shows how to implement a **REST API with TypeScript** using [Express](https://expressjs.com/), Prisma ORM and a [Prisma Postgres](https://www.prisma.io/postgres) database.
+Soupi is the backend API for **Sous**, a household meal-planning app. It manages households, pantries and pantry items, item categories, recipes (including importing recipes from a URL), meal plans, shopping lists and AI-powered pantry suggestions. Clients get live updates over Server-Sent Events.
+
+## Stack
+
+- **Runtime:** Node.js 22 (see `.nvmrc`) with TypeScript
+- **HTTP:** Express 5
+- **Database:** PostgreSQL via Prisma ORM 6 (with the Prisma Accelerate extension)
+- **Auth:** Clerk (`@clerk/express`)
+- **AI:** Vercel AI SDK with the OpenAI provider
+- **Recipe import:** Puppeteer (headless Chromium) and Cheerio for scraping
+- **Ingredient parsing:** a Python helper (`python/parser.py`) built on [`ingredient-parser-nlp`](https://pypi.org/project/ingredient-parser-nlp/), called from Node with `spawnSync`
+
+## Project layout
+
+```
+src/
+  server.ts        Entry point (listens on HOST:PORT)
+  app.ts           Express app, middleware and route mounting
+  routes/          Route definitions
+  controllers/     Request handling and household access checks
+  services/        Business logic and Prisma queries
+  middleware/      Auth middleware
+prisma/
+  schema/          Multi-file Prisma schema and migrations
+  seed.ts          Seed script
+  index.ts         Shared Prisma client
+python/            Ingredient parser and scraper helpers (Python)
+utils/             Constants, SSE broadcasting, AI and date helpers
+types/             Shared type declarations
+```
 
 ## Getting started
 
-### 1. Download example and navigate into the project directory
+### Prerequisites
 
-Download this example:
+- Node.js 22 (`nvm use`)
+- A PostgreSQL database
+- Python 3 for the ingredient parser
+- A Clerk application (publishable and secret keys)
+- An OpenAI API key, for the AI routes
 
-```terminal
-npx try-prisma@latest --template orm/express --install npm --name express
-```
+### 1. Install dependencies
 
-Then, navigate into the project directory:
-
-```terminal
-cd express
-```
-
-<details><summary><strong>Alternative:</strong> Clone the entire repo</summary>
-
-Clone this repository:
-
-```terminal
-git clone git@github.com:prisma/prisma-examples.git --depth=1
-```
-
-Install npm dependencies:
-
-```terminal
-cd prisma-examples/orm/express
+```bash
 npm install
 ```
 
-</details>
-
-### 2. Create and seed the database
-
-Create a new [Prisma Postgres](https://www.prisma.io/docs/postgres/overview) database by executing:
-
-```terminal
-npx prisma init --db
-```
-
-If you don't have a [Prisma Data Platform](https://console.prisma.io/) account yet, or if you are not logged in, the command will prompt you to log in using one of the available authentication providers. A browser window will open so you can log in or create an account. Return to the CLI after you have completed this step.
-
-Once logged in (or if you were already logged in), the CLI will prompt you to:
-1. Select a **region** (e.g. `us-east-1`)
-1. Enter a **project name**
-
-After successful creation, you will see output similar to the following:
-
-<details>
-
-<summary>CLI output</summary>
-
-```terminal
-Let's set up your Prisma Postgres database!
-? Select your region: ap-northeast-1 - Asia Pacific (Tokyo)
-? Enter a project name: testing-migration
-✔ Success! Your Prisma Postgres database is ready ✅
-
-We found an existing schema.prisma file in your current project directory.
-
---- Database URL ---
-
-Connect Prisma ORM to your Prisma Postgres database with this URL:
-
-prisma+postgres://accelerate.prisma-data.net/?api_key=ey...
-
---- Next steps ---
-
-Go to https://pris.ly/ppg-init for detailed instructions.
-
-1. Install and use the Prisma Accelerate extension
-Prisma Postgres requires the Prisma Accelerate extension for querying. If you haven't already installed it, install it in your project:
-npm install @prisma/extension-accelerate
-
-...and add it to your Prisma Client instance:
-import { withAccelerate } from "@prisma/extension-accelerate"
-
-const prisma = new PrismaClient().$extends(withAccelerate())
-
-2. Apply migrations
-Run the following command to create and apply a migration:
-npx prisma migrate dev
-
-3. Manage your data
-View and edit your data locally by running this command:
-npx prisma studio
-
-...or online in Console:
-https://console.prisma.io/{workspaceId}/{projectId}/studio
-
-4. Send queries from your app
-If you already have an existing app with Prisma ORM, you can now run it and it will send queries against your newly created Prisma Postgres instance.
-
-5. Learn more
-For more info, visit the Prisma Postgres docs: https://pris.ly/ppg-docs
-```
-
-</details>
-
-Locate and copy the database URL provided in the CLI output. Then, create a `.env` file in the project root:
+Set up the Python environment for the ingredient parser:
 
 ```bash
-touch .env
+python3 -m venv python/venv
+python/venv/bin/pip install -r python/requirements.txt
 ```
 
-Now, paste the URL into it as a value for the `DATABASE_URL` environment variable. For example:
+### 2. Configure the environment
+
+Create a `.env` file in the project root (all `*.env*` files are git-ignored). See [Environment variables](#environment-variables) below.
+
+### 3. Set up the database
 
 ```bash
-# .env
-DATABASE_URL=prisma+postgres://accelerate.prisma-data.net/?api_key=ey...
+npx prisma generate
+npm run migrate
 ```
 
-Run the following command to create tables in your database. This creates the `User` and `Post` tables that are defined in [`prisma/schema.prisma`](./prisma/schema.prisma):
+Optionally seed the database for your Clerk user. Set `SEED_USER_ID` to your Clerk user ID first:
 
-```terminal
-npx prisma migrate dev --name init
-```
-
-Execute the seed file in [`prisma/seed.ts`](./prisma/seed.ts) to populate your database with some sample data, by running:
-
-```terminal
+```bash
 npx prisma db seed
 ```
 
-### 3. Start the REST API server
+### 4. Run the server
 
-Start the development server:
-
-```terminal
+```bash
 npm run dev
 ```
 
-The server is now running on `http://localhost:3000`. You can now run the API requests, e.g. [`http://localhost:3000/feed`](http://localhost:3000/feed).
+The server listens on `http://0.0.0.0:3000` by default.
 
-## Using the REST API
+## Environment variables
 
-### Testing with `curl`
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string used by Prisma. |
+| `CLERK_PUBLISHABLE_KEY` | Yes | Clerk publishable key. |
+| `CLERK_SECRET_KEY` | Yes | Clerk secret key, used to verify requests. |
+| `OPENAI_API_KEY` | For AI routes | OpenAI key for `/ai/*` suggestions. |
+| `NLP_PYTHON_PATH` | For ingredient parsing | Python interpreter used to run the parser, e.g. `python/venv/bin/python`. Defaults to `python`. |
+| `NLP_PARSER_PATH` | For ingredient parsing | Path to the parser script, e.g. `python/parser.py`. Required when saving recipes with ingredients. |
+| `PORT` | No | Port to listen on. Defaults to `3000` (the Docker image sets `8080`). |
+| `HOST` | No | Host to bind. Defaults to `0.0.0.0`. |
+| `EXPIRATION_WINDOW_DAYS` | No | How many days ahead an item counts as "expiring soon". Defaults to `4`. |
+| `SEED_USER_ID` | For seeding | Clerk user ID that `prisma db seed` creates data for. |
+| `PRISMA_GENERATE_NO_ENGINE` | No | Set in Docker/Railway builds where the client is generated with `--no-engine`. |
 
-You can run these `curl` commands to test all API endpoints:
+Local `.env` files may also hold `DEV_DATABASE_URL` / `PROD_DATABASE_URL` (and `*_POSTGRES_URL`) as convenience copies; the app itself only reads `DATABASE_URL`.
 
-#### `GET`
+## Scripts
 
-##### Fetch a single post by its ID
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Runs the server with `ts-node-dev`, restarting on changes. |
+| `npm start` | Runs the server once with `ts-node`. |
+| `npm run build` | Compiles TypeScript to `dist/`. |
+| `npm run dist` | Runs the compiled server (`node src/server.js`, run from inside `dist/`). |
+| `npm run migrate` | Applies pending migrations (`prisma migrate deploy`). |
+| `npm run docker:rebuild` | Builds, rebuilds the `soupi` Docker image and runs it on port 8080 using `.env-docker`. |
 
-```sh
-curl -X GET http://localhost:3000/post/1
+To create a new migration after changing the schema in `prisma/schema/`:
+
+```bash
+npx prisma migrate dev --name <migration_name>
 ```
 
-##### Fetch all published posts (with optional query parameters)
+## API overview
 
-```sh
-curl -X GET "http://localhost:3000/feed?searchString=prisma&take=2&orderBy=desc"
+User and household-scoped routes use the Clerk session, and household-scoped routes check that the signed-in user belongs to the household. `/meta`, `/ai/*` and `/events/*` currently do not check auth.
+
+| Area | Routes |
+| --- | --- |
+| Meta | `GET /meta` |
+| User | `GET /user`, `POST /user`, `POST /user/sync` |
+| Household | `POST /household/:householdId/join` |
+| Pantry | `GET /household/:householdId/pantry` (the household's default pantry), `POST /household/:householdId/pantry/:pantryId`, `GET .../pantry/:pantryId/items`, `GET .../pantry/:pantryId/items/:itemId` |
+| Categories | `/household/:householdId/pantry/:pantryId/category` |
+| Shopping list | `GET /household/:householdId/pantry/:pantryId/shopping-list` |
+| Recipes | `/household/:householdId/recipes` (CRUD, `from-url` import, tags, `/:id/made`) |
+| Plans | `/household/:householdId/plan` (days and recipes on days) |
+| AI | `GET /ai/suggestions/:pantryId`, `GET /ai/expiring-items/:pantryId` |
+| Events | `GET /events/:householdId` (Server-Sent Events stream) |
+
+### Default pantry
+
+Each household has one pantry flagged `isDefault`, created alongside the household when a user signs up. `GET /household/:householdId/pantry` returns that pantry with its active items and categories. If no pantry is flagged, it falls back to the household's oldest active pantry.
+
+## Deployment
+
+The dev instance runs on [Railway](https://railway.app) from the `Dockerfile`. The image:
+
+1. Installs system Chromium for Puppeteer (`PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`).
+2. Creates a Python venv at `/opt/venv` and installs `python/requirements.txt`.
+3. Runs `npm ci` and `npm run build`, then generates the Prisma client in `dist/` with `--no-engine`.
+4. Starts `node dist/src/server.js` on `PORT` (8080 by default; Railway injects its own `PORT`).
+
+Set the environment variables above in the Railway service. In the container, use `NLP_PYTHON_PATH=/opt/venv/bin/python` and `NLP_PARSER_PATH=/app/python/parser.py`.
+
+Run migrations against the target database before or after deploying:
+
+```bash
+DATABASE_URL=<target database url> npm run migrate
 ```
 
-##### Fetch a user's drafts by their ID
+To build and run the image locally:
 
-```sh
-curl -X GET http://localhost:3000/user/3/drafts
+```bash
+npm run docker:rebuild
 ```
 
-##### Fetch all users
+## License
 
-```sh
-curl -X GET http://localhost:3000/users
-```
-
-#### `POST`
-
-##### Create a new post
-```sh
-curl -X POST http://localhost:3000/post \
-     -H "Content-Type: application/json" \
-     -d '{
-           "title": "My New Post",
-           "content": "This is an example post.",
-           "authorEmail": "mahmoud@prisma.io"
-         }'
-```
-
-##### Create a new user
-
-```sh
-curl -X POST http://localhost:3000/signup \
-     -H "Content-Type: application/json" \
-     -d '{
-           "email": "ankur@prisma.io",
-           "name": "Ankur Datta",
-           "postData": [
-             {
-               "title": "Hello World",
-               "content": "This is the content of the post"
-             }
-           ]
-         }'
-```
-
-#### `PUT`
-
-##### Toggle the publish status of a post
-
-```sh
-curl -X PUT http://localhost:3000/publish/4
-```
-
-##### Increase the view count of a post
-
-```sh
-curl -X PUT http://localhost:3000/post/2/views
-```
-
-#### `DELETE`
-
-##### Delete a post by its ID
-
-```sh
-curl -X DELETE http://localhost:3000/post/1
-```
-
-### API endpoints
-
-<details><summary>Expand to see all API endpoints</summary>
-
-### `GET`
-
-- `/post/:id`: Fetch a single post by its `id`
-- `/feed?searchString={searchString}&take={take}&skip={skip}&orderBy={orderBy}`: Fetch all _published_ posts
-  - Query Parameters
-    - `searchString` (optional): This filters posts by `title` or `content`
-    - `take` (optional): This specifies how many objects should be returned in the list
-    - `skip` (optional): This specifies how many of the returned objects in the list should be skipped
-    - `orderBy` (optional): The sort order for posts in either ascending or descending order. The value can either `asc` or `desc`
-- `/user/:id/drafts`: Fetch user's drafts by their `id`
-- `/users`: Fetch all users
-
-### `POST`
-
-- `/post`: Create a new post
-  - Body:
-    - `title: String` (required): The title of the post
-    - `content: String` (optional): The content of the post
-    - `authorEmail: String` (required): The email of the user that creates the post
-- `/signup`: Create a new user
-  - Body:
-    - `email: String` (required): The email address of the user
-    - `name: String` (optional): The name of the user
-    - `postData: PostCreateInput[]` (optional): The posts of the user
-
-### `PUT`
-
-- `/publish/:id`: Toggle the publish value of a post by its `id`
-- `/post/:id/views`: Increases the `viewCount` of a `Post` by one `id`
-
-### `DELETE`
-
-- `/post/:id`: Delete a post by its `id`
-
-</details>
-
-## Evolving the app
-
-Evolving the application typically requires two steps:
-
-1. Migrate your database using Prisma Migrate
-1. Update your application code
-
-For the following example scenario, assume you want to add a "profile" feature to the app where users can create a profile and write a short bio about themselves.
-
-### 1. Migrate your database using Prisma Migrate
-
-The first step is to add a new table, e.g. called `Profile`, to the database. You can do this by adding a new model to your [Prisma schema file](./prisma/schema.prisma) file and then running a migration afterwards:
-
-```diff
-// ./prisma/schema.prisma
-
-model User {
-  id      Int      @default(autoincrement()) @id
-  name    String?
-  email   String   @unique
-  posts   Post[]
-+ profile Profile?
-}
-
-model Post {
-  id        Int      @id @default(autoincrement())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  title     String
-  content   String?
-  published Boolean  @default(false)
-  viewCount Int      @default(0)
-  author    User?    @relation(fields: [authorId], references: [id])
-  authorId  Int?
-}
-
-+model Profile {
-+  id     Int     @default(autoincrement()) @id
-+  bio    String?
-+  user   User    @relation(fields: [userId], references: [id])
-+  userId Int     @unique
-+}
-```
-
-Once you've updated your data model, you can execute the changes against your database with the following command:
-
-```terminal
-npx prisma migrate dev --name add-profile
-```
-
-This adds another migration to the `prisma/migrations` directory and creates the new `Profile` table in the database.
-
-### 2. Update your application code
-
-You can now use your `PrismaClient` instance to perform operations against the new `Profile` table. Those operations can be used to implement API endpoints in the REST API.
-
-#### 2.1 Add the API endpoint to your app
-
-Update your `index.ts` file by adding a new endpoint to your API:
-
-```ts
-app.post('/user/:id/profile', async (req, res) => {
-  const { id } = req.params
-  const { bio } = req.body
-
-  const profile = await prisma.profile.create({
-    data: {
-      bio,
-      user: {
-        connect: {
-          id: Number(id)
-        }
-      }
-    }
-  })
-
-  res.json(profile)
-})
-```
-
-#### 2.2 Testing out your new endpoint
-
-Restart your application server and test out your new endpoint.
-
-##### `POST`
-
-- `/user/:id/profile`: Create a new profile based on the user id
-  - Body:
-    - `bio: String` : The bio of the user
-
-
-<details><summary>Expand to view more sample Prisma Client queries on <code>Profile</code></summary>
-
-Here are some more sample Prisma Client queries on the new <code>Profile</code> model:
-
-##### Create a new profile for an existing user
-
-```ts
-const profile = await prisma.profile.create({
-  data: {
-    bio: 'Hello World',
-    user: {
-      connect: { email: 'alice@prisma.io' },
-    },
-  },
-})
-```
-
-##### Create a new user with a new profile
-
-```ts
-const user = await prisma.user.create({
-  data: {
-    email: 'john@prisma.io',
-    name: 'John',
-    profile: {
-      create: {
-        bio: 'Hello World',
-      },
-    },
-  },
-})
-```
-
-##### Update the profile of an existing user
-
-```ts
-const userWithUpdatedProfile = await prisma.user.update({
-  where: { email: 'alice@prisma.io' },
-  data: {
-    profile: {
-      update: {
-        bio: 'Hello Friends',
-      },
-    },
-  },
-})
-```
-
-</details>
-
-## Switch to another database (e.g. SQLite, MySQL, SQL Server, MongoDB)
-
-If you want to try this example with another database than Postgres, you can adjust the the database connection in [`prisma/schema.prisma`](./prisma/schema.prisma) by reconfiguring the `datasource` block.
-
-Learn more about the different connection configurations in the [docs](https://www.prisma.io/docs/reference/database-reference/connection-urls).
-
-<details><summary>Expand for an overview of example configurations with different databases</summary>
-
-### Remove the Prisma Client extension
-
-Before you proceed to use your own database, you should remove the Prisma client extension required for Prisma Postgres:
-
-```terminal
-npm uninstall @prisma/extension-accelerate
-```
-
-Remove the client extension from your `PrismaClient` instance:
-
-```diff
-- const prisma = new PrismaClient().$extends(withAccelerate())
-+ const prisma = new PrismaClient()
-```
-
-### Your own PostgreSQL database
-
-To use your own PostgreSQL database remove the `@prisma/extension-accelerate` package and remove the Prisma Client extension.
-
-### SQLite
-
-Modify the `provider` value in the `datasource` block in the [`prisma.schema`](./prisma/schema.prisma) file:
-
-```prisma
-datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
-}
-```
-
-Create an `.env` file and add the SQLite database connection string in it. For example:
-
-```terminal
-DATABASE_URL="file:./dev.db""
-```
-
-### MySQL
-
-Modify the `provider` value in the `datasource` block in the [`prisma.schema`](./prisma/schema.prisma) file:
-
-```prisma
-datasource db {
-  provider = "mysql"
-  url      = env("DATABASE_URL")
-}
-```
-
-Create an `.env` file and add a MySQL database connection string in it. For example:
-
-```terminal
-## This is a placeholder url
-DATABASE_URL="mysql://janedoe:mypassword@localhost:3306/notesapi"
-```
-
-### Microsoft SQL Server
-
-Modify the `provider` value in the `datasource` block in the [`prisma.schema`](./prisma/schema.prisma) file:
-
-```prisma
-datasource db {
-  provider = "sqlserver"
-  url      = env("DATABASE_URL")
-}
-```
-
-Create an `.env` file and add a Microsoft SQL Server database connection string in it. For example:
-
-```terminal
-## This is a placeholder url
-DATABASE_URL="sqlserver://localhost:1433;initial catalog=sample;user=sa;password=mypassword;"
-```
-
-### MongoDB
-
-Modify the `provider` value in the `datasource` block in the [`prisma.schema`](./prisma/schema.prisma) file:
-
-```prisma
-datasource db {
-  provider = "mongodb"
-  url      = env("DATABASE_URL")
-}
-```
-
-Create an `.env` file and add a local MongoDB database connection string in it. For example:
-
-```terminal
-## This is a placeholder url
-DATABASE_URL="mongodb://USERNAME:PASSWORD@HOST/DATABASE?authSource=admin&retryWrites=true&w=majority"
-```
-
-</details>
-
-## Next steps
-
-- Check out the [Prisma docs](https://www.prisma.io/docs)
-- [Join our community on Discord](https://pris.ly/discord?utm_source=github&utm_medium=prisma_examples&utm_content=next_steps_section) to share feedback and interact with other users.
-- [Subscribe to our YouTube channel](https://pris.ly/youtube?utm_source=github&utm_medium=prisma_examples&utm_content=next_steps_section) for live demos and video tutorials.
-- [Follow us on X](https://pris.ly/x?utm_source=github&utm_medium=prisma_examples&utm_content=next_steps_section) for the latest updates.
-- Report issues or ask [questions on GitHub](https://pris.ly/github?utm_source=github&utm_medium=prisma_examples&utm_content=next_steps_section).
+MIT
