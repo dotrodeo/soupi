@@ -18,6 +18,10 @@ coverage/
 # Local scratch
 stash/
 
+# Database dumps: never commit real data
+*.bak
+*.dump
+
 # Python
 python/venv/
 python/__pycache__/
