@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Build and roll out one environment from a checkout of the ref being deployed.
-# Run by .github/workflows/deploy.yml on the compute runner; also works by hand:
+# Run by .github/workflows/deploy.yml on the compute runner, against the
+# checkout in DEPLOY_APP_DIR (default: this script's repo). Also works by hand:
 #   DEPLOY_ENV_DIR=/home/souper/git/soupi scripts/ci-deploy.sh <dev|prod> [vX.Y.Z]
 # Only the api service is rebuilt. For prod it keeps the previous image as
 # soupi:prod-previous, rolls back to it if the new container isn't healthy,
 # tags a healthy build soupi:X.Y.Z and keeps the last three versions.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+cd "${DEPLOY_APP_DIR:-$(dirname "$0")/..}"
 
 ENV_NAME="${1:?usage: ci-deploy.sh <dev|prod> [ref]}"
 REF="${2:-}"

@@ -48,9 +48,20 @@ jobs:
                     exit 1
                   fi
 
-            - uses: actions/checkout@v4
+            # The code being deployed. An older tag can predate the deploy script.
+            - uses: actions/checkout@v5
               with:
                   ref: ${{ env.DEPLOY_REF }}
+                  path: app
+
+            # The deploy script, from this workflow's own commit (main for manual runs).
+            - uses: actions/checkout@v5
+              with:
+                  path: deploy
+                  sparse-checkout: scripts/ci-deploy.sh
+                  sparse-checkout-cone-mode: false
 
             - name: Deploy
-              run: scripts/ci-deploy.sh "$DEPLOY_ENV" "$DEPLOY_REF"
+              run: deploy/scripts/ci-deploy.sh "$DEPLOY_ENV" "$DEPLOY_REF"
+              env:
+                  DEPLOY_APP_DIR: app
