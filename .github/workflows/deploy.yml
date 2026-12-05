@@ -1,0 +1,56 @@
+# Deploys to the self-hosted runner on compute, which hosts the dev and prod
+# Docker Compose stacks. See "Deploy" in CLAUDE.md.
+#   push to main       → dev
+#   release published  → prod (the release's tag)
+#   manual run         → any ref to dev, or a vX.Y.Z tag to prod (redeploy/rollback)
+# Never runs for pull requests: the runner has Docker on compute.
+name: Deploy
+
+on:
+    push:
+        branches: [main]
+    release:
+        types: [published]
+    workflow_dispatch:
+        inputs:
+            environment:
+                description: Stack to deploy
+                type: choice
+                options: [dev, prod]
+                default: dev
+            ref:
+                description: Branch, tag or SHA (prod takes a vX.Y.Z tag only)
+                type: string
+                default: main
+
+permissions:
+    contents: read
+
+jobs:
+    deploy:
+        name: Deploy ${{ github.event_name == 'release' && 'prod' || inputs.environment || 'dev' }}
+        if: github.repository == 'dotrodeo/soupi'
+        runs-on: [self-hosted, compute, soupi]
+        environment: ${{ github.event_name == 'release' && 'prod' || inputs.environment || 'dev' }}
+        concurrency:
+            group: deploy-${{ github.event_name == 'release' && 'prod' || inputs.environment || 'dev' }}
+            cancel-in-progress: false
+        env:
+            DEPLOY_ENV: ${{ github.event_name == 'release' && 'prod' || inputs.environment || 'dev' }}
+            DEPLOY_REF: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref || github.sha }}
+            # Directory on compute that holds .env.dev and .env.prod (never in GitHub).
+            DEPLOY_ENV_DIR: ${{ vars.DEPLOY_ENV_DIR || '/home/souper/git/soupi' }}
+        steps:
+            - name: Check ref
+              run: |
+                  if [ "$DEPLOY_ENV" = prod ] && ! [[ "$DEPLOY_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                    echo "::error::prod deploys take a release tag (vX.Y.Z), got '$DEPLOY_REF'"
+                    exit 1
+                  fi
+
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ env.DEPLOY_REF }}
+
+            - name: Deploy
+              run: scripts/ci-deploy.sh "$DEPLOY_ENV" "$DEPLOY_REF"

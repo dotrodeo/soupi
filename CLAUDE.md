@@ -93,8 +93,8 @@ so pushing to `main` directly is rejected.
    again.
 3. Release: tag the merge commit and publish it:
    `git tag vX.Y.Z <merge-sha> && git push origin vX.Y.Z && gh release create vX.Y.Z --generate-notes`.
-4. Deploy: `git pull --ff-only` in the deploy checkout, then follow
-   [Deploy](#deploy): dev first, verify, then prod.
+4. Deploy is automatic (see [Deploy](#deploy)): the merge deploys dev, and
+   publishing the release deploys prod. Check dev before publishing the release.
 
 ## Schema changes
 
@@ -106,6 +106,26 @@ Prefer additive migrations (new nullable columns): the previous image keeps work
 against the new schema, which keeps rollback a simple image swap.
 
 ## Deploy
+
+Deploys run on a self-hosted GitHub Actions runner on `compute` (labels
+`self-hosted, compute, soupi`), from `.github/workflows/deploy.yml` and
+`scripts/ci-deploy.sh`:
+
+- A push to `main` deploys **dev**. Publishing a release deploys **prod** from its
+  tag. "Run workflow" (Actions > Deploy) deploys any ref to dev, or a `vX.Y.Z` tag
+  to prod (redeploy or roll back).
+- The workflow never runs for pull requests, and it must stay that way: the runner
+  has Docker on compute. Don't add `pull_request` triggers or use the
+  `self-hosted` label in other workflows.
+- The `.env.*` files stay on compute in `DEPLOY_ENV_DIR` (default
+  `/home/souper/git/soupi`); the script links them into the runner's checkout.
+- The script rebuilds only `api`, waits for the healthcheck, and for prod tags
+  the image `X.Y.Z` (keeping three) and rolls back to `soupi:prod-previous` if the
+  new container isn't healthy.
+- Before each prod deploy it `pg_dump`s the prod DB to `~/backups/soupi` on
+  compute (`DEPLOY_BACKUP_DIR`), keeping the newest ten.
+
+The stacks themselves, for working by hand on compute:
 
 Docker Compose, one stack per environment: `soupi-dev` and `soupi-prod`, each with
 `db` (Postgres), `api` and `tunnel` (cloudflared). Container names are
