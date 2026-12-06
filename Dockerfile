@@ -1,4 +1,4 @@
-FROM node:lts-bookworm-slim
+FROM node:26-bookworm-slim
 
 # System packages, in one layer that only changes when this list does:
 # headless Chromium for Puppeteer, and Python for the ingredient parser.
