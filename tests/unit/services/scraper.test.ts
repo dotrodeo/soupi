@@ -89,7 +89,16 @@ describe('scrapeRecipe()', () => {
         delete process.env.OPENAI_API_KEY;
         pages.set('https://www.instagram.com/p/1', chattyPage);
 
+        expect(await scrapeRecipe('https://www.instagram.com/p/1', { allowAi: true })).toBeNull();
+        expect(generateObject).not.toHaveBeenCalled();
+    });
+
+    it('never asks the AI for a user without AI access, even with a key', async () => {
+        process.env.OPENAI_API_KEY = 'test';
+        pages.set('https://www.instagram.com/p/1', chattyPage);
+
         expect(await scrapeRecipe('https://www.instagram.com/p/1')).toBeNull();
+        expect(await scrapeRecipe('https://www.instagram.com/p/1', { allowAi: false })).toBeNull();
         expect(generateObject).not.toHaveBeenCalled();
     });
 
@@ -100,7 +109,7 @@ describe('scrapeRecipe()', () => {
             object: { ingredients: ['carrots', 'stock'], instructions: ['Simmer.'], name: 'Soup' },
         });
 
-        const recipe = await scrapeRecipe('https://www.instagram.com/p/1');
+        const recipe = await scrapeRecipe('https://www.instagram.com/p/1', { allowAi: true });
 
         expect(generateObject).toHaveBeenCalledTimes(1);
         expect(generateObject.mock.calls[0][0].prompt).toContain('Made soup again, so cozy!');
@@ -124,7 +133,9 @@ describe('scrapeRecipe()', () => {
             },
         });
 
-        const recipe = await scrapeRecipe('https://www.tiktok.com/@cook/video/1');
+        const recipe = await scrapeRecipe('https://www.tiktok.com/@cook/video/1', {
+            allowAi: true,
+        });
 
         expect(recipe?.name).toBe('Toast');
         expect(recipe?.source).toBe('https://example.com/toast');

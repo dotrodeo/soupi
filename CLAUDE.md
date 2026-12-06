@@ -11,7 +11,8 @@ Express 5 + TypeScript, Prisma 6 on Postgres 17, Clerk auth, Zod validation, Pin
 logging, Vitest. Recipe import loads pages with Puppeteer (system Chromium in the
 image, presenting as regular Chrome because many recipe sites refuse headless
 browsers) and reads them with rules; OpenAI is only a fallback, used when
-`OPENAI_API_KEY` is set. A Python parser (`python/`) splits each saved ingredient
+`OPENAI_API_KEY` is set and the user has AI access. Meal ideas call Claude
+(`@anthropic-ai/sdk`) when `ANTHROPIC_API_KEY` is set. A Python parser (`python/`) splits each saved ingredient
 line into amount, unit and item.
 
 ## Layout
@@ -43,6 +44,22 @@ line into amount, unit and item.
   through `PlanDay.meals`. Made or taken off the plan they're kept (the client offers
   them again); `DELETE` soft-deletes. "Made" for recipes and meals shares
   `applyPantryUsage()` (`services/pantry-usage.ts`).
+- AI access: `User.aiEnabled` (default off) gates every AI feature, per user, so
+  joining a household doesn't grant it. AI routes add `requireAiAccess()` after
+  `withHousehold()`; other code asks `hasAiAccess(userId)`
+  (`middleware/require-ai-access.ts`), as recipe import does before its OpenAI
+  fallback (`scrapeRecipe(url, { allowAi })`). No route sets the flag, and
+  `UpdateUserSchema` must never accept it: an admin turns it on with
+  `scripts/set-ai-access.ts <email|id> on|off` (`--list` shows who has it).
+- Meal ideas (`services/meal-ideas.ts`, `POST /meal-ideas`): Claude
+  (`services/meal-ideas-ai.ts`, model from `MEAL_IDEAS_MODEL`, default
+  `claude-haiku-5-5`) proposes named dishes with each ingredient tagged pantry (with
+  the item id), staple or missing; `checkIdeas()` keeps only dishes whose required
+  ingredients are this household's in-stock items or staples (the basics plus
+  "always have" links) and that use at least two pantry items. Fewer than three
+  survivors ask once more. Batches are cached in memory for 30 minutes per pantry
+  state and steer. "Not for us" saves a `MealIdeaDismissal`. Tests mock
+  `meal-ideas-ai`.
 - Ingredients have an `optional` flag. Recipe saves take each ingredient as a plain
   line or `{ sentence, optional }`; a plain line is optional when it says
   "optional" (`toIngredientRow()` in `services/recipe.ts`).

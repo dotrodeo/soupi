@@ -1,0 +1,12 @@
+// A generated meal idea the household said "not for us" to: kept out of later
+// ideas. Keyed by the dish's normalized name. Ideas themselves aren't stored.
+model MealIdeaDismissal {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now())
+
+  household   Household @relation(fields: [householdId], references: [id])
+  householdId Int
+
+  @@unique([householdId, name])
+}

@@ -13,6 +13,7 @@ import healthRoutes from './routes/health';
 import householdRoutes from './routes/household';
 import ingredientLinkRoutes from './routes/ingredient-link';
 import mealRoutes from './routes/meal';
+import mealIdeaRoutes from './routes/meal-ideas';
 import metaRoutes from './routes/meta';
 import pantryRoutes from './routes/pantry';
 import planRoutes from './routes/plan';
@@ -47,6 +48,15 @@ const recipeImportRateLimit = rateLimit({
     legacyHeaders: false,
     limit: 10,
     message: { error: 'Too many recipe imports, please try again later.' },
+    standardHeaders: 'draft-8',
+    windowMs: 15 * 60 * 1000,
+});
+
+// Meal ideas call Claude: a strict limit of their own too (cost protection).
+const mealIdeasRateLimit = rateLimit({
+    legacyHeaders: false,
+    limit: 20,
+    message: { error: 'Too many meal idea requests, please try again later.' },
     standardHeaders: 'draft-8',
     windowMs: 15 * 60 * 1000,
 });
@@ -88,6 +98,7 @@ app.use(
     ['/household/:householdId/recipes/scrape', '/household/:householdId/recipes/from-url'],
     recipeImportRateLimit,
 );
+app.use('/household/:householdId/meal-ideas', mealIdeasRateLimit);
 app.use('/household', generalRateLimit);
 app.use(
     householdRoutes,
@@ -98,6 +109,7 @@ app.use(
     categoryRoutes,
     planRoutes,
     mealRoutes,
+    mealIdeaRoutes,
 );
 
 export default app;
