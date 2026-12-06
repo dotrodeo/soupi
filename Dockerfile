@@ -1,6 +1,7 @@
 FROM node:lts-bookworm-slim
 
-# Install only what's required for headless Chromium
+# System packages, in one layer that only changes when this list does:
+# headless Chromium for Puppeteer, and Python for the ingredient parser.
 RUN apt-get update && apt-get install -y \
     chromium \
     libnss3 \
@@ -13,59 +14,56 @@ RUN apt-get update && apt-get install -y \
     libasound2 \
     libxshmfence1 \
     fonts-liberation \
+    python3 \
+    python3-venv \
+    python3-pip \
+    build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 # Let Puppeteer know to use system Chromium and skip its own download
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 ENV PUPPETEER_SKIP_DOWNLOAD=true
-# Install Python and venv support
-RUN apt-get update && \
-    apt-get install -y python3 python3-venv python3-pip build-essential && \
-    rm -rf /var/lib/apt/lists/*
 
-# Set working directory
+# Entrypoint runs prisma migrate deploy (RUN_MIGRATIONS=true) before the server.
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+
+# Unprivileged user. Everything below runs as it, so files are created with the
+# right owner and no `chown -R` layer has to copy the app and node_modules again.
+RUN useradd --create-home --uid 10001 appuser \
+    && mkdir -p /app /opt/venv \
+    && chown appuser:appuser /app /opt/venv
+USER appuser
 WORKDIR /app
 
-# Prepare python venv
+# Python deps: rebuilt only when requirements.txt changes.
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
+COPY --chown=appuser:appuser python/requirements.txt ./python/requirements.txt
+RUN --mount=type=cache,target=/home/appuser/.cache/pip,uid=10001,gid=10001 \
+    pip install --upgrade pip setuptools wheel \
+    && pip install -r python/requirements.txt
 
-# Copy package.json and requirements.txt early for caching
-COPY package.json ./
-COPY python/requirements.txt ./python/requirements.txt
-
-# Copy the rest of the application code
-COPY . .
-
-# Install Node.js dependencies
-RUN if [ -f package.json ]; then npm ci; fi
-
-# Upgrade pip inside venv and install Python deps into the venv
-RUN pip install --upgrade pip setuptools wheel
-RUN if [ -f python/requirements.txt ]; then pip install -r python/requirements.txt; fi
-
-# Make parser executable
-RUN chmod +x python/parser.py python/scraper.py
-
-RUN npm run build
+# Node deps: rebuilt only when the lockfile changes. Dev dependencies are kept
+# (tsc for the build below, the prisma CLI for the entrypoint's migrations).
+COPY --chown=appuser:appuser package.json package-lock.json ./
+RUN --mount=type=cache,target=/home/appuser/.npm,uid=10001,gid=10001 \
+    npm ci
 
 # Generate the Prisma client with the full query engine (direct Postgres, not
 # Accelerate). Use the project's pinned prisma (npx) so the CLI version matches
 # @prisma/client — a mismatched global prisma fails to resolve engine files.
+COPY --chown=appuser:appuser prisma ./prisma
 RUN npx prisma generate
+
+# App code last: a code change only reruns the steps from here.
+COPY --chown=appuser:appuser . .
+RUN chmod +x python/parser.py python/scraper.py \
+    && npm run build
 
 # Set after the build so npm ci still installs devDependencies above.
 ENV NODE_ENV=production
 ENV PORT=8080
 
-# Entrypoint runs prisma migrate deploy (RUN_MIGRATIONS=true) before the server.
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
-
-# Drop root: run as an unprivileged user (Chromium launches with --no-sandbox).
-RUN useradd --create-home --uid 10001 appuser \
-    && chown -R appuser:appuser /app /opt/venv
-USER appuser
-
+# Chromium launches with --no-sandbox.
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "dist/src/server.js"]

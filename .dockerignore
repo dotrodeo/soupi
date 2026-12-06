@@ -5,3 +5,7 @@ node_modules
 .env*
 !.env.example
 !.env.deploy.example
+# Not needed in the image, and .git changes on every commit.
+.git
+dist
+coverage
