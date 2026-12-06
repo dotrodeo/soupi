@@ -17,6 +17,8 @@ vi.mock('@clerk/express', () => ({
     getAuth: () => ({ userId: auth.userId }),
 }));
 vi.mock('../../src/services/scraper', () => ({ scrapeRecipe: vi.fn(async () => null) }));
+const generateIdeas = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+vi.mock('../../src/services/meal-ideas-ai', () => ({ generateIdeas }));
 // The Python ingredient parser isn't available here; return the saved recipe as is.
 vi.mock('../../src/services/ingredient', async () => {
     const { default: prisma } = await import('../../prisma');
@@ -32,6 +34,8 @@ vi.mock('../../src/services/ingredient', async () => {
 const { default: prisma } = await import('../../prisma');
 const { default: app } = await import('../../src/app');
 const { disarmAll } = await import('../../src/services/timer-scheduler');
+const { scrapeRecipe } = await import('../../src/services/scraper');
+const { clearCache: clearMealIdeas } = await import('../../src/services/meal-ideas');
 
 type Seeded = Awaited<ReturnType<typeof seedHousehold>>;
 let A: Seeded;
@@ -174,6 +178,7 @@ async function snapshotB() {
     return JSON.stringify({
         household: await prisma.household.findUnique({ include: { members: true }, where: { id } }),
         links: await prisma.ingredientLink.findMany({ where: { householdId: id } }),
+        mealIdeaDismissals: await prisma.mealIdeaDismissal.findMany({ where: { householdId: id } }),
         meals: await prisma.meal.findMany({
             include: { items: true, planDays: { select: { id: true } } },
             where: { householdId: id },
@@ -215,6 +220,9 @@ afterAll(async () => {
 });
 beforeEach(async () => {
     disarmAll();
+    clearMealIdeas();
+    generateIdeas.mockReset();
+    vi.mocked(scrapeRecipe).mockClear();
     await resetDatabase();
     A = await seedHousehold('a');
     B = await seedHousehold('b');
@@ -260,10 +268,13 @@ describe("routes with household B in the path are refused to A's member (403)", 
             ['POST', `/household/${h}/meals/${B.meal.id}/made`, {}],
             ['POST', `/household/${h}/plan/day/${B.planDay.id}/meals`, [B.meal.id]],
             ['DELETE', `/household/${h}/plan/day/${B.planDay.id}/meals/${B.meal.id}`],
+            ['POST', `/household/${h}/meal-ideas`, {}],
+            ['POST', `/household/${h}/meal-ideas/dismissals`, { name: 'x' }],
         ];
     };
 
-    it('every one returns 403 and changes nothing', async () => {
+    it('every one returns 403 and changes nothing, even with AI access', async () => {
+        await prisma.user.update({ data: { aiEnabled: true }, where: { id: A.user.id } });
         const before = await snapshotB();
         const results: string[] = [];
         for (const [method, path, body] of routes()) {
@@ -610,6 +621,93 @@ describe("B's ids under A's own household are refused, and B is unchanged", () =
                 failures.push(`${attack.name}: changed household B`);
         }
         expect(failures).toEqual([]);
+    });
+});
+
+describe("AI features need the user's own aiEnabled flag", () => {
+    const savedKey = process.env.ANTHROPIC_API_KEY;
+    beforeEach(() => {
+        process.env.ANTHROPIC_API_KEY = 'test';
+    });
+    afterAll(() => {
+        if (savedKey === undefined) delete process.env.ANTHROPIC_API_KEY;
+        else process.env.ANTHROPIC_API_KEY = savedKey;
+    });
+
+    it('refuses meal ideas without the flag, and never asks the model', async () => {
+        const h = A.household.id;
+        // B's member having it doesn't help A's: it's per user.
+        await prisma.user.update({ data: { aiEnabled: true }, where: { id: B.user.id } });
+
+        expect((await call('POST', `/household/${h}/meal-ideas`, {})).status).toBe(403);
+        expect(
+            (await call('POST', `/household/${h}/meal-ideas/dismissals`, { name: 'x' })).status,
+        ).toBe(403);
+        expect(generateIdeas).not.toHaveBeenCalled();
+        expect(await prisma.mealIdeaDismissal.count()).toBe(0);
+    });
+
+    it("with the flag, ideas only use A's own in-stock items", async () => {
+        const h = A.household.id;
+        await prisma.user.update({ data: { aiEnabled: true }, where: { id: A.user.id } });
+        const second = await prisma.pantryItem.create({
+            data: { isInStock: true, name: 'rice', pantryId: A.pantry.id },
+        });
+        const dish = (name: string, otherId: number) => ({
+            course: 'main',
+            cuisine: 'any',
+            description: name,
+            ingredients: [
+                { name: 'item', optional: false, pantryItemId: A.item.id, source: 'pantry' },
+                { name: 'other', optional: false, pantryItemId: otherId, source: 'pantry' },
+            ],
+            minutes: 10,
+            name,
+        });
+        generateIdeas.mockResolvedValue([dish('ours', second.id), dish('theirs', B.item.id)]);
+
+        const before = await snapshotB();
+        const { json, status } = await call('POST', `/household/${h}/meal-ideas`, {});
+
+        expect(status).toBe(200);
+        expect((json as { ideas: { name: string }[] }).ideas.map((i) => i.name)).toEqual(['ours']);
+        const sent = JSON.stringify(generateIdeas.mock.calls[0]);
+        expect(sent).toContain('item a');
+        expect(sent).not.toContain('item b');
+        expect(
+            (await call('POST', `/household/${h}/meal-ideas/dismissals`, { name: 'Ours' })).status,
+        ).toBe(204);
+        expect(
+            await prisma.mealIdeaDismissal.findMany({ select: { householdId: true, name: true } }),
+        ).toEqual([{ householdId: h, name: 'ours' }]);
+        expect(await snapshotB()).toBe(before);
+    });
+
+    it('says so (503) when the server has no Anthropic key', async () => {
+        delete process.env.ANTHROPIC_API_KEY;
+        await prisma.user.update({ data: { aiEnabled: true }, where: { id: A.user.id } });
+
+        expect((await call('POST', `/household/${A.household.id}/meal-ideas`, {})).status).toBe(
+            503,
+        );
+    });
+
+    it('recipe import uses the AI fallback only for users with the flag', async () => {
+        const path = `/household/${A.household.id}/recipes/scrape?url=https://example.test/r`;
+        await call('GET', path);
+        await prisma.user.update({ data: { aiEnabled: true }, where: { id: A.user.id } });
+        await call('GET', path);
+
+        expect(vi.mocked(scrapeRecipe).mock.calls.map((c) => c[1])).toEqual([
+            { allowAi: false },
+            { allowAi: true },
+        ]);
+    });
+
+    it('no route lets a user turn the flag on', async () => {
+        await call('POST', '/user', { aiEnabled: true, themePreference: 'dark' });
+
+        expect((await prisma.user.findUnique({ where: { id: A.user.id } }))?.aiEnabled).toBe(false);
     });
 });
 

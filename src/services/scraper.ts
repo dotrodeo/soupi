@@ -1,6 +1,7 @@
 // Recipe import: load the page, then read the recipe with rules (structured data,
 // then the post's headings, or a social caption). The AI model is only a fallback
-// for what the rules can't read, and only when OPENAI_API_KEY is set.
+// for what the rules can't read, only when OPENAI_API_KEY is set and the user has
+// AI access (User.aiEnabled).
 import { openai } from '@ai-sdk/openai';
 import { generateObject } from 'ai';
 import { type CheerioAPI, load } from 'cheerio';
@@ -58,7 +59,7 @@ export function parsePage(
 
 export async function scrapeRecipe(
     url: string,
-    { isRetry }: { isRetry?: boolean } = {},
+    { allowAi = false, isRetry }: { allowAi?: boolean; isRetry?: boolean } = {},
 ): Promise<null | RecipeJSON> {
     const social = isSocial(url);
     const html = await loadPage(url, social);
@@ -69,9 +70,11 @@ export async function scrapeRecipe(
         return toRecipeJSON(parsed.recipe, url);
     }
 
-    // Nothing the rules could read: the AI is the last resort, when configured.
-    if (!process.env.OPENAI_API_KEY) {
-        logger.info({ url }, 'Recipe import found no recipe (no AI fallback configured)');
+    // Nothing the rules could read: the AI is the last resort, when configured
+    // and the user has AI access.
+    if (!process.env.OPENAI_API_KEY || !allowAi) {
+        const reason = allowAi ? 'no AI fallback configured' : 'no AI access';
+        logger.info({ url }, `Recipe import found no recipe (${reason})`);
         return null;
     }
     const $ = load(html);
@@ -80,7 +83,7 @@ export async function scrapeRecipe(
     const ai = await aiParse(text);
     if (!ai) return null;
     if (ai.recipe.ingredients.length === 0 && ai.externalLink && !isRetry) {
-        return scrapeRecipe(ai.externalLink, { isRetry: true });
+        return scrapeRecipe(ai.externalLink, { allowAi, isRetry: true });
     }
     if (ai.recipe.ingredients.length === 0) return null;
     logger.info({ method: 'ai', url }, 'Recipe imported');

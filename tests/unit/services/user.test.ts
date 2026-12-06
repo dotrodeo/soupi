@@ -17,6 +17,7 @@ const mockClerkUser = {
 } as never;
 
 const mockDbUser: User & { households: { id: number; name: string }[] } = {
+    aiEnabled: false,
     clerkId: 'user_123',
     createdAt: new Date('2024-01-01'),
     defaultHouseholdId: 1,

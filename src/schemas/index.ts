@@ -107,6 +107,20 @@ export const CompleteMealSchema = z.object({
     lowPantryItems: z.array(z.number().int().positive()).optional(),
 });
 
+// ─── Meal ideas (AI) ─────────────────────────────────────────────────────────
+
+export const MealIdeasRequestSchema = z.object({
+    /** Dish names already shown, to get different ones. */
+    exclude: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+    /** A short steer: "quick", "vegetarian", "use the chicken". */
+    steer: z.string().trim().max(80).optional(),
+});
+
+export const DismissMealIdeaSchema = z.object({
+    name: z.string().trim().min(1).max(200),
+});
+
+// aiEnabled is deliberately absent: no route lets a user turn AI access on.
 export const UpdateUserSchema = z.object({
     themePreference: z.enum(['system', 'light', 'dark']).optional(),
 });

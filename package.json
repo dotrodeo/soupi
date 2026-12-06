@@ -1,7 +1,7 @@
 {
     "private": true,
     "name": "soupi",
-    "version": "2.10.0",
+    "version": "2.11.0",
     "license": "MIT",
     "scripts": {
         "start": "ts-node src/server.ts",
@@ -28,6 +28,7 @@
     },
     "dependencies": {
         "@ai-sdk/openai": "^2.0.53",
+        "@anthropic-ai/sdk": "^1.17.0",
         "@asteasolutions/zod-to-openapi": "^8.5.0",
         "@clerk/express": "^1.7.37",
         "@prisma/client": "6.9.0",

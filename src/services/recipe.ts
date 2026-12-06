@@ -83,8 +83,9 @@ export async function completeRecipe(
 export async function createRecipeFromUrl(
     householdId: number,
     url: string,
+    { allowAi = false }: { allowAi?: boolean } = {},
 ): Promise<RecipeWithJoins> {
-    const recipeData = await scrapeRecipe(url);
+    const recipeData = await scrapeRecipe(url, { allowAi });
 
     if (!recipeData) {
         throw new Error('Failed to scrape recipe from URL');

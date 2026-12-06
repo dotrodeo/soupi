@@ -2,6 +2,8 @@ import 'dotenv/config';
 import { z } from 'zod';
 
 const EnvSchema = z.object({
+    // Optional: meal ideas (Claude). Without it the meal-ideas routes answer 503.
+    ANTHROPIC_API_KEY: z.string().min(1).optional(),
     // Web push for timer alerts: all three set turns it on (services/push-sender.ts).
     APP_URL: z.string().url().optional(),
     CLERK_PUBLISHABLE_KEY: z.string().min(1),
@@ -9,6 +11,8 @@ const EnvSchema = z.object({
     DATABASE_URL: z.string().url(),
     HOST: z.string().default('0.0.0.0'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    // The model meal ideas use; change it to step up (claude-sonnet-5-5, claude-opus-5-5).
+    MEAL_IDEAS_MODEL: z.string().min(1).default('claude-haiku-5-5'),
     NLP_PARSER_PATH: z.string().min(1).optional(),
     NLP_PYTHON_PATH: z.string().min(1).optional(),
     // Optional: the recipe importer's AI fallback, for pages its rules can't read.

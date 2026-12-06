@@ -4,6 +4,9 @@ model User {
   email              String?
   name               String?
   themePreference    String?   @default("system")
+  /// AI features (meal ideas, the recipe importer's AI fallback). Off until an
+  /// admin turns it on with scripts/set-ai-access.ts; no API route sets it.
+  aiEnabled          Boolean   @default(false)
   defaultHouseholdId Int?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt

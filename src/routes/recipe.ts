@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import logger from '../../utils/logger';
 import { handle, parseBody } from '../middleware/handle';
+import { hasAiAccess } from '../middleware/require-ai-access';
 import requireAuth from '../middleware/require-auth';
 import { withHousehold } from '../middleware/with-household';
 import { CompleteRecipeSchema, UpsertRecipeSchema } from '../schemas';
@@ -37,7 +38,7 @@ router.post(
     `${prefix}/from-url`,
     requireAuth(),
     withHousehold(),
-    handle((req, res) => {
+    handle(async (req, res) => {
         const queryUrl = req.query.url as string | undefined;
         if (!queryUrl) {
             res.status(400).json({ error: 'url query parameter is required' });
@@ -49,7 +50,9 @@ router.post(
         } catch (_e) {
             url = queryUrl;
         }
-        return recipeService.createRecipeFromUrl(req.household.id, url);
+        return recipeService.createRecipeFromUrl(req.household.id, url, {
+            allowAi: await hasAiAccess(req.userId),
+        });
     }),
 );
 
@@ -66,7 +69,9 @@ router.get(`${prefix}/scrape`, requireAuth(), withHousehold(), async (req, res) 
         if (!url || typeof url !== 'string') {
             return res.status(400).json({ error: 'Missing url param' });
         }
-        const recipe: null | RecipeJSON = await scrapeRecipe(url);
+        const recipe: null | RecipeJSON = await scrapeRecipe(url, {
+            allowAi: await hasAiAccess(req.userId),
+        });
         res.json(recipe);
     } catch (err) {
         logger.error({ err }, 'Failed to scrape recipe');

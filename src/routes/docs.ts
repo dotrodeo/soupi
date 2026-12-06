@@ -18,7 +18,9 @@ import {
     CompleteMealSchema,
     CompleteRecipeSchema,
     DeletePushSubscriptionSchema,
+    DismissMealIdeaSchema,
     JoinHouseholdSchema,
+    MealIdeasRequestSchema,
     PushSubscriptionSchema,
     UpdateSortOrderSchema,
     UpdateUserSchema,
@@ -753,6 +755,46 @@ registry.registerPath({
     security: secured,
     summary: 'Mark a meal made: update the pantry and take it off the plan',
     tags: ['Meals'],
+});
+
+// ─── Meal ideas (AI; needs the user's aiEnabled flag) ─────────────────────────
+
+registry.registerPath({
+    method: 'post',
+    path: '/household/{householdId}/meal-ideas',
+    request: {
+        body: { content: { 'application/json': { schema: MealIdeasRequestSchema } } },
+        params: householdParams,
+    },
+    responses: {
+        200: {
+            description:
+                'Dishes the household can make from in-stock items and staples (missing optional extras listed)',
+        },
+        400: { description: 'Validation error' },
+        403: { description: 'Access denied, or AI features not enabled for this user' },
+        503: { description: 'Meal ideas are not configured on this server' },
+    },
+    security: secured,
+    summary: 'Suggest meals from the pantry',
+    tags: ['Meal ideas'],
+});
+
+registry.registerPath({
+    method: 'post',
+    path: '/household/{householdId}/meal-ideas/dismissals',
+    request: {
+        body: { content: { 'application/json': { schema: DismissMealIdeaSchema } } },
+        params: householdParams,
+    },
+    responses: {
+        204: { description: 'The dish is kept out of later ideas' },
+        400: { description: 'Validation error' },
+        403: { description: 'Access denied, or AI features not enabled for this user' },
+    },
+    security: secured,
+    summary: 'Say "not for us" to a meal idea',
+    tags: ['Meal ideas'],
 });
 
 // ─── Events (SSE) ─────────────────────────────────────────────────────────────
