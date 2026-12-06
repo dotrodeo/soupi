@@ -50,6 +50,7 @@ const RECENT_DAYS = 14;
 const SOON_DAYS = 5;
 
 export interface MealIdea {
+    course: 'main' | 'side';
     cuisine: string;
     description: string;
     minutes: number;
@@ -78,7 +79,8 @@ const cache = new Map<string, { at: number; ideas: MealIdea[] }>();
 /**
  * The realism checks: drops a candidate that needs a required ingredient the
  * household doesn't have, cites a pantry item that isn't this household's or
- * isn't in stock, uses fewer than two pantry items, or repeats a dish to avoid.
+ * isn't in stock, uses too few pantry items (two for a main, one for a side), or
+ * repeats a dish to avoid.
  * Exported for tests.
  */
 export function checkIdeas(
@@ -127,12 +129,17 @@ export function checkIdeas(
             rejected.push({ name, reason: `needs ${missingRequired.join(', ')}` });
             continue;
         }
-        if (uses.size < 2) {
-            rejected.push({ name, reason: 'uses fewer than two pantry items' });
+        const fewest = candidate.course === 'side' ? 1 : 2;
+        if (uses.size < fewest) {
+            rejected.push({
+                name,
+                reason: fewest === 1 ? 'uses no pantry items' : 'uses fewer than two pantry items',
+            });
             continue;
         }
         seen.add(key);
         ideas.push({
+            course: candidate.course,
             cuisine: candidate.cuisine.trim(),
             description: candidate.description.trim(),
             minutes: Math.max(1, Math.round(candidate.minutes)),

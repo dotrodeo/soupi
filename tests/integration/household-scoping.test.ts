@@ -654,6 +654,7 @@ describe("AI features need the user's own aiEnabled flag", () => {
             data: { isInStock: true, name: 'rice', pantryId: A.pantry.id },
         });
         const dish = (name: string, otherId: number) => ({
+            course: 'main',
             cuisine: 'any',
             description: name,
             ingredients: [

@@ -18,6 +18,8 @@ const IdeaIngredientSchema = z.object({
 });
 
 const IdeaSchema = z.object({
+    /** A main dish, or a side that goes with one. */
+    course: z.enum(['main', 'side']),
     cuisine: z.string(),
     description: z.string(),
     ingredients: z.array(IdeaIngredientSchema),
@@ -52,6 +54,7 @@ Rules:
   - "missing" if neither (pantryItemId null).
 - Mark garnishes and nice-to-have extras optional: true. An ingredient the dish is not itself without is never optional.
 - Only suggest dishes where every non-optional ingredient is "pantry" or "staple".
+- Mostly main dishes, plus a few sides (vegetables, salads, starches, breads) that would go with a main. Mark each course "main" or "side". A side is still a named, established dish ("garlic green beans", "cucumber salad", "cilantro lime rice").
 - Vary cuisine and effort across the list. Favour items marked "use soon" only when they are marked.
 - description: one short sentence. minutes: a realistic total time.`;
 

@@ -21,8 +21,12 @@ const pantry = [
 ];
 const staples = ['salt', 'black pepper', 'cooking oil', 'garlic'];
 
-function idea(name: string, ingredients: RawIdea['ingredients']): RawIdea {
-    return { cuisine: 'any', description: `${name}.`, ingredients, minutes: 20, name };
+function idea(
+    name: string,
+    ingredients: RawIdea['ingredients'],
+    course: RawIdea['course'] = 'main',
+): RawIdea {
+    return { course, cuisine: 'any', description: `${name}.`, ingredients, minutes: 20, name };
 }
 const p = (pantryItemId: number, name: string, optional = false) => ({
     name,
@@ -61,6 +65,7 @@ describe('checkIdeas()', () => {
         expect(rejected).toEqual([]);
         expect(ideas).toEqual([
             {
+                course: 'main',
                 cuisine: 'any',
                 description: 'Chicken fried rice.',
                 minutes: 20,
@@ -116,6 +121,16 @@ describe('checkIdeas()', () => {
         expect(checkIdeas([eggs], pantry, staples, new Set()).rejected).toEqual([
             { name: 'Fried eggs', reason: 'uses fewer than two pantry items' },
         ]);
+    });
+
+    it('lets a side use a single pantry item, but not none', () => {
+        const peas = idea('Buttered peas', [p(4, 'peas'), s('salt')], 'side');
+        const salad = idea('Green salad', [s('oil'), s('salt')], 'side');
+
+        const { ideas, rejected } = checkIdeas([peas, salad], pantry, staples, new Set());
+
+        expect(ideas.map((i) => [i.name, i.course])).toEqual([['Buttered peas', 'side']]);
+        expect(rejected).toEqual([{ name: 'Green salad', reason: 'uses no pantry items' }]);
     });
 
     it('skips dishes to avoid and repeats, by normalized name', () => {
