@@ -1,4 +1,3 @@
-import { clerkMiddleware } from '@clerk/express';
 import cors from 'cors';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -6,7 +5,9 @@ import path from 'path';
 import pinoHttp from 'pino-http';
 
 import logger from '../utils/logger';
+import { authenticate } from './middleware/auth';
 import categoryRoutes from './routes/category';
+import demoRoutes from './routes/demo';
 import docsRoutes from './routes/docs';
 import eventRoutes from './routes/events';
 import healthRoutes from './routes/health';
@@ -61,6 +62,15 @@ const mealIdeasRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
 });
 
+// Each demo creates a household full of sample data: a few per visitor.
+const demoRateLimit = rateLimit({
+    legacyHeaders: false,
+    limit: 5,
+    message: { error: 'Too many demos, please try again later.' },
+    standardHeaders: 'draft-8',
+    windowMs: 60 * 60 * 1000,
+});
+
 // SSE streams reconnect over time (proxy timeouts, token refresh, network
 // changes), so each reconnect would spend a general-API slot. Give them their
 // own generous bucket so the live stream can't starve normal requests (or vice
@@ -81,13 +91,15 @@ const corsOrigins = process.env.CORS_ORIGINS?.split(',')
 app.use(cors(corsOrigins?.length ? { origin: corsOrigins } : {}));
 app.use(express.json());
 app.use(pinoHttp({ logger }));
-// Clerk's debug output is verbose; turn it on only with LOG_LEVEL=debug.
-app.use(clerkMiddleware({ debug: process.env.LOG_LEVEL === 'debug' }));
+// Clerk, or a demo token (middleware/auth.ts). Clerk's debug output is verbose;
+// it's on only with LOG_LEVEL=debug.
+app.use(authenticate());
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use('/docs', docsRoutes);
 app.use('/meta', metaRoutes);
 app.use('/events', streamRateLimit, eventRoutes);
+app.use('/demo', demoRateLimit, demoRoutes);
 app.use('/user', generalRateLimit, userRoutes);
 app.use('/push', generalRateLimit, pushRoutes);
 app.use('/timers', generalRateLimit, timerRoutes);

@@ -8,6 +8,8 @@ model User {
   /// admin turns it on with scripts/set-ai-access.ts; no API route sets it.
   aiEnabled          Boolean   @default(false)
   defaultHouseholdId Int?
+  /// Set on throwaway demo users (POST /demo); they're deleted once it passes.
+  demoExpiresAt      DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?

@@ -60,6 +60,14 @@ line into amount, unit and item.
   survivors ask once more. Batches are cached in memory for 30 minutes per pantry
   state and steer. "Not for us" saves a `MealIdeaDismissal`. Tests mock
   `meal-ideas-ai`.
+- Demo mode (`POST /demo`, `services/demo.ts`, on only when `DEMO_TOKEN_SECRET` is
+  set): each call makes a throwaway user and household filled from
+  `services/demo-data.ts` and returns a signed demo token (`utils/demo-token.ts`).
+  `authenticate()` (`middleware/auth.ts`) accepts it in place of a Clerk JWT, so get
+  the user with `currentUserId(req)`, never Clerk's `getAuth()`. Demo user ids start
+  `demo_`; `User`/`Household.demoExpiresAt` is set, and an hourly job deletes them
+  24 h later with everything in the household. Demos can't join or be joined, never
+  get the import's AI fallback, and get `DEMO_AI_LIMIT` metered meal idea requests.
 - Ingredients have an `optional` flag. Recipe saves take each ingredient as a plain
   line or `{ sentence, optional }`; a plain line is optional when it says
   "optional" (`toIngredientRow()` in `services/recipe.ts`).

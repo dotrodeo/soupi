@@ -9,6 +9,8 @@ const EnvSchema = z.object({
     CLERK_PUBLISHABLE_KEY: z.string().min(1),
     CLERK_SECRET_KEY: z.string().min(1),
     DATABASE_URL: z.string().url(),
+    // Optional: "try the demo" (POST /demo). Signs demo tokens; at least 32 characters.
+    DEMO_TOKEN_SECRET: z.string().min(32).optional(),
     HOST: z.string().default('0.0.0.0'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     // The model meal ideas use; change it to step up (claude-sonnet-5-5, claude-opus-5-5).

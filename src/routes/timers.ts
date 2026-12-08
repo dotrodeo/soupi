@@ -1,7 +1,7 @@
-import { getAuth } from '@clerk/express';
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { currentUserId } from '../middleware/auth';
 import { handle, parseBody } from '../middleware/handle';
 import requireAuth from '../middleware/require-auth';
 import { TimerIdSchema, UpsertTimerSchema } from '../schemas';
@@ -23,7 +23,7 @@ router.get(
             res.status(400).json({ error: 'subscriptionId is required' });
             return;
         }
-        return pushService.listTimers(getAuth(req).userId!, subscriptionId.data);
+        return pushService.listTimers(currentUserId(req)!, subscriptionId.data);
     }),
 );
 
@@ -43,7 +43,7 @@ router.put(
         const body = parseBody(res, UpsertTimerSchema, req.body);
         if (!body) return;
 
-        const result = await pushService.upsertTimer(getAuth(req).userId!, id.data, body);
+        const result = await pushService.upsertTimer(currentUserId(req)!, id.data, body);
         if ('timer' in result) return result.timer;
         if (result.error === 'too-many') {
             res.status(429).json({ error: `At most ${pushService.MAX_TIMERS} timers` });
@@ -64,7 +64,7 @@ router.delete(
             res.status(400).json({ error: 'Timer id must be a UUID' });
             return;
         }
-        await pushService.deleteTimer(getAuth(req).userId!, id.data);
+        await pushService.deleteTimer(currentUserId(req)!, id.data);
     }),
 );
 

@@ -1,6 +1,6 @@
-import { getAuth } from '@clerk/express';
 import { Router } from 'express';
 
+import { currentUserId } from '../middleware/auth';
 import { handle, parseBody } from '../middleware/handle';
 import requireAuth from '../middleware/require-auth';
 import { DeletePushSubscriptionSchema, PushSubscriptionSchema } from '../schemas';
@@ -31,7 +31,7 @@ router.put(
             return;
         }
         return pushService.upsertSubscription(
-            getAuth(req).userId!,
+            currentUserId(req)!,
             body,
             req.get('user-agent')?.slice(0, 300),
         );
@@ -44,7 +44,7 @@ router.delete(
     handle(async (req, res) => {
         const body = parseBody(res, DeletePushSubscriptionSchema, req.body);
         if (!body) return;
-        await pushService.deleteSubscription(getAuth(req).userId!, body.endpoint);
+        await pushService.deleteSubscription(currentUserId(req)!, body.endpoint);
     }),
 );
 
