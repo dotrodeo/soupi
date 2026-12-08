@@ -2,6 +2,7 @@ import './env'; // Validate environment variables at startup — throws if any a
 import prisma from '../prisma';
 import logger from '../utils/logger';
 import app from './app';
+import { startDemoCleanup } from './services/demo';
 import { startSubscriptionPruning } from './services/push';
 import { disarmAll, startTimerScheduler } from './services/timer-scheduler';
 
@@ -14,6 +15,8 @@ const server = app.listen(PORT, HOST, () => {
     startTimerScheduler().catch((err) => logger.error({ err }, 'timer alerts not armed'));
     // Drop push subscriptions of devices that haven't opened Sous for 90 days.
     startSubscriptionPruning();
+    // Delete demo households (and their users) once they expire.
+    startDemoCleanup();
 });
 
 // Graceful shutdown: stop accepting connections, disconnect Prisma, then exit.

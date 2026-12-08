@@ -1,7 +1,8 @@
-import { getAuth } from '@clerk/express';
 import { clerkClient } from '@clerk/express';
 import { Router } from 'express';
 
+import { isDemoUserId } from '../../utils/demo-token';
+import { currentUserId } from '../middleware/auth';
 import { handle, parseBody } from '../middleware/handle';
 import requireAuth from '../middleware/require-auth';
 import { UpdateUserSchema } from '../schemas';
@@ -13,7 +14,7 @@ router.get(
     '/',
     requireAuth(),
     handle(async (req, res) => {
-        const { userId } = getAuth(req);
+        const userId = currentUserId(req);
         const user = await userService.getById(userId!);
         // The client (and sous-swift) treat a thrown/4xx GET /user as "not synced
         // yet" and fall back to POST /user/sync. Returning null here is a 200 with
@@ -31,7 +32,7 @@ router.post(
     '/',
     requireAuth(),
     handle(async (req, res) => {
-        const { userId } = getAuth(req);
+        const userId = currentUserId(req);
         const body = parseBody(res, UpdateUserSchema, req.body);
         if (!body) return;
         return userService.updateUser(userId!, body);
@@ -41,8 +42,13 @@ router.post(
 router.post(
     '/sync',
     requireAuth(),
-    handle(async (req) => {
-        const { userId } = getAuth(req);
+    handle(async (req, res) => {
+        const userId = currentUserId(req);
+        // Demo users aren't Clerk users; POST /demo created them already.
+        if (isDemoUserId(userId)) {
+            res.status(403).json({ error: 'Not available in the demo' });
+            return;
+        }
         const user = await clerkClient.users.getUser(userId!);
         return userService.sync(user);
     }),

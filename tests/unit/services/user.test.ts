@@ -22,6 +22,7 @@ const mockDbUser: User & { households: { id: number; name: string }[] } = {
     createdAt: new Date('2024-01-01'),
     defaultHouseholdId: 1,
     deletedAt: null,
+    demoExpiresAt: null,
     email: 'alice@example.com',
     households: [{ id: 1, name: 'My Household' }],
     id: 'user_123',

@@ -5,6 +5,8 @@ model Household {
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   deletedAt          DateTime?
+  /// Set on throwaway demo households (POST /demo); deleted once it passes.
+  demoExpiresAt      DateTime?
   members            User[]
   pantries           Pantry[]
   recipes            Recipe[]

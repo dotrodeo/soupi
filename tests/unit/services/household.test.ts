@@ -11,6 +11,7 @@ const { joinHousehold } = await import('../../../src/services/household');
 const mockHousehold = {
     createdAt: new Date('2024-01-01'),
     deletedAt: null,
+    demoExpiresAt: null,
     id: 1,
     joinToken: 'token-abc',
     name: 'My Household',

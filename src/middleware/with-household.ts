@@ -1,7 +1,7 @@
-import { getAuth } from '@clerk/express';
 import { NextFunction, Request, Response } from 'express';
 
 import prisma from '../../prisma';
+import { currentUserId } from './auth';
 
 export function withHousehold(skipAccessCheck = false) {
     return async (req: Request, res: Response, next: NextFunction) => {
@@ -12,7 +12,7 @@ export function withHousehold(skipAccessCheck = false) {
             return;
         }
 
-        const { userId } = getAuth(req);
+        const userId = currentUserId(req);
 
         if (!userId) {
             res.status(401).json({ error: 'Unauthorized' });

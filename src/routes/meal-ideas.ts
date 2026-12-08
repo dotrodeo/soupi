@@ -15,7 +15,7 @@ router.post(
     prefix,
     requireAuth(),
     withHousehold(),
-    requireAiAccess(),
+    requireAiAccess({ metered: true }),
     handle((req, res) => {
         if (!process.env.ANTHROPIC_API_KEY) {
             res.status(503).json({ error: 'Meal ideas are not configured on this server' });
