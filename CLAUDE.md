@@ -121,6 +121,12 @@ so pushing to `main` directly is rejected.
 4. Deploy is automatic (see [Deploy](#deploy)): the merge deploys dev, and
    publishing the release deploys prod. Check dev before publishing the release.
 
+Every PR from a branch in this repo (not drafts, bots or forks) gets an automatic
+Claude code review (`.github/workflows/code-review.yml`, the `code-review` plugin),
+posted as inline comments. It runs on GitHub-hosted runners with the org secret
+`CLAUDE_CODE_OAUTH_TOKEN`. Treat its findings like any reviewer's: verify, then fix
+or answer.
+
 ## Schema changes
 
 Create migrations against a throwaway Postgres, never a shared database:
