@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pages = new Map<string, string>();
+const failingPages = new Set<string>();
 const generateObject = vi.fn();
 const setUserAgent = vi.fn();
 const setExtraHTTPHeaders = vi.fn();
@@ -14,6 +15,7 @@ vi.mock('puppeteer', () => ({
                 return {
                     content: vi.fn(async () => pages.get(url) ?? '<html></html>'),
                     goto: vi.fn(async (u: string) => {
+                        if (failingPages.has(u)) throw new Error('Navigation timeout');
                         url = u;
                     }),
                     setExtraHTTPHeaders,
@@ -29,7 +31,9 @@ vi.mock('puppeteer', () => ({
 }));
 vi.mock('ai', () => ({ generateObject: (...args: unknown[]) => generateObject(...args) }));
 vi.mock('@ai-sdk/openai', () => ({ openai: vi.fn(() => 'model') }));
-vi.mock('../../../utils/logger', () => ({ default: { error: vi.fn(), info: vi.fn() } }));
+vi.mock('../../../utils/logger', () => ({
+    default: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+}));
 
 const { scrapeRecipe } = await import('../../../src/services/scraper');
 
@@ -47,6 +51,7 @@ describe('scrapeRecipe()', () => {
     const savedKey = process.env.OPENAI_API_KEY;
     beforeEach(() => {
         pages.clear();
+        failingPages.clear();
         generateObject.mockReset();
     });
     afterEach(() => {
@@ -140,5 +145,44 @@ describe('scrapeRecipe()', () => {
         expect(recipe?.name).toBe('Toast');
         expect(recipe?.source).toBe('https://example.com/toast');
         expect(generateObject).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns no recipe, not an error, when the AI call fails', async () => {
+        process.env.OPENAI_API_KEY = 'test';
+        pages.set('https://www.instagram.com/p/1', chattyPage);
+        generateObject.mockRejectedValue(new Error('429 Too Many Requests'));
+
+        await expect(
+            scrapeRecipe('https://www.instagram.com/p/1', { allowAi: true }),
+        ).resolves.toBeNull();
+    });
+
+    it('gives the AI call a timeout and spells out its retries', async () => {
+        process.env.OPENAI_API_KEY = 'test';
+        pages.set('https://www.instagram.com/p/1', chattyPage);
+        generateObject.mockResolvedValue({ object: { ingredients: [], instructions: [] } });
+
+        await scrapeRecipe('https://www.instagram.com/p/1', { allowAi: true });
+
+        const args = generateObject.mock.calls[0][0];
+        expect(args.abortSignal).toBeInstanceOf(AbortSignal);
+        expect(args.maxRetries).toBe(2);
+    });
+
+    it('returns no recipe when the link the AI found will not load', async () => {
+        process.env.OPENAI_API_KEY = 'test';
+        pages.set('https://www.tiktok.com/@cook/video/1', chattyPage);
+        failingPages.add('https://example.com/broken');
+        generateObject.mockResolvedValue({
+            object: {
+                externalLink: 'https://example.com/broken',
+                ingredients: [],
+                instructions: [],
+            },
+        });
+
+        await expect(
+            scrapeRecipe('https://www.tiktok.com/@cook/video/1', { allowAi: true }),
+        ).resolves.toBeNull();
     });
 });
