@@ -1,8 +1,8 @@
 import { Prisma } from '@prisma/client';
-import { spawnSync } from 'node:child_process';
 
 import prisma from '../../prisma';
 import logger from '../../utils/logger';
+import { runProcess } from '../../utils/run-process';
 
 type RecipeWithJoins = Prisma.RecipeGetPayload<{
     include: { ingredients: true; tags: true };
@@ -36,9 +36,7 @@ export async function parseIngredients(
     const parser = process.env.NLP_PARSER_PATH;
     if (!python || !parser) throw new Error('NLP_PYTHON_PATH and NLP_PARSER_PATH are required');
 
-    const result = spawnSync(python, [parser, '-j', JSON.stringify(ingredientSentences)], {
-        encoding: 'utf-8',
-        stdio: ['inherit', 'pipe', 'pipe'],
+    const result = await runProcess(python, [parser, '-j', JSON.stringify(ingredientSentences)], {
         timeout: 30_000,
     });
 
