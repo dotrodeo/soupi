@@ -29,6 +29,8 @@ export async function parseIngredients(
             : arg;
 
     const ingredientSentences = recipe.ingredients.map(({ sentence }) => sentence);
+    // Nothing to parse (a recipe without ingredients): skip starting Python.
+    if (ingredientSentences.length === 0) return recipe;
 
     const python = process.env.NLP_PYTHON_PATH || 'python';
     const parser = process.env.NLP_PARSER_PATH;
@@ -65,12 +67,15 @@ export async function parseIngredients(
         return parseIngredients(recipe, true);
     }
 
+    // A line the parser couldn't read comes back as { sentence, error }; it keeps
+    // its text and gets no amount, unit or item.
     let parsedIngredients: Array<{
         amount?: { quantity: string; unit: string }[];
+        error?: string;
         name?: { text: string }[];
-        preparation?: { text: string };
+        preparation?: null | { text: string };
         sentence: string;
-        size?: { text: string };
+        size?: null | { text: string };
     }>;
     try {
         parsedIngredients = JSON.parse(result.stdout);
@@ -82,15 +87,25 @@ export async function parseIngredients(
         throw new Error('NLP parser returned unexpected output format');
     }
 
-    const ingredients = recipe.ingredients.map((ingredient) => {
-        const parsed = parsedIngredients.find(
-            (parsed: { sentence: string }) => parsed.sentence === ingredient.sentence,
+    const failed = parsedIngredients.filter((parsed) => parsed?.error);
+    if (failed.length > 0) {
+        logger.warn(
+            {
+                failed: failed.map(({ error, sentence }) => ({ error, sentence })),
+                recipeId: recipe.id,
+            },
+            'NLP parser could not read some ingredient lines',
         );
+    }
+
+    const ingredients = recipe.ingredients.map((ingredient) => {
+        const parsed = parsedIngredients.find((parsed) => parsed?.sentence === ingredient.sentence);
 
         return {
             ...ingredient,
             amount: parsed?.amount?.[0]?.quantity || null,
-            item: parsed?.name?.[0].text,
+            // A line with no item ("For the sauce:") has an empty name list.
+            item: parsed?.name?.[0]?.text,
             json: parsed,
             preparation: parsed?.preparation?.text,
             size: parsed?.size?.text,
