@@ -4,7 +4,8 @@ import { mockIngredient, mockRecipe } from '../../fixtures/recipe';
 import { prismaMock } from '../../mocks/prisma';
 
 vi.mock('../../../prisma/index', () => ({ default: prismaMock }));
-vi.mock('../../../utils/logger', () => ({ default: { error: vi.fn(), info: vi.fn() } }));
+const loggerMock = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn() }));
+vi.mock('../../../utils/logger', () => ({ default: loggerMock }));
 
 // We'll mock spawnSync at the module level and update its return value per test
 const spawnSyncMock = vi.fn();
@@ -180,5 +181,66 @@ describe('parseIngredients() — success path', () => {
         expect(prismaMock.recipe.findUniqueOrThrow).toHaveBeenCalledWith(
             expect.objectContaining({ where: { id: 1 } }),
         );
+    });
+});
+
+describe('parseIngredients() — lines the parser cannot fully read', () => {
+    const sauceHeading = { ...mockIngredient, id: 2, item: null, sentence: 'For the sauce:' };
+    const badLine = { ...mockIngredient, id: 3, item: null, sentence: '???' };
+    const recipe = { ...mockRecipe, ingredients: [mockIngredient, sauceHeading, badLine] };
+
+    beforeEach(() => {
+        loggerMock.warn.mockClear();
+        prismaMock.ingredient.update.mockClear();
+        prismaMock.$transaction.mockResolvedValue([]);
+        prismaMock.recipe.findUniqueOrThrow.mockResolvedValue(recipe as any);
+        spawnSyncMock.mockReturnValue({
+            error: null,
+            status: 0,
+            stderr: '',
+            stdout: JSON.stringify([
+                ...JSON.parse(validParsedOutput),
+                // A heading has no item: the parser returns an empty name list.
+                { amount: [], name: [], preparation: null, sentence: 'For the sauce:', size: null },
+                // A line the parser failed on comes back with its error.
+                { error: 'bad line', sentence: '???' },
+            ]),
+        });
+    });
+
+    it('still updates every line when one has no name or failed to parse', async () => {
+        await parseIngredients(recipe);
+
+        const updates = prismaMock.ingredient.update.mock.calls.map(([args]) => args);
+        expect(updates).toHaveLength(3);
+        expect(updates[0]).toMatchObject({ data: { amount: '2', item: 'flour', unit: 'cups' } });
+        expect(updates[1]).toMatchObject({
+            data: { amount: null, item: undefined },
+            where: { id: 2 },
+        });
+        expect(updates[2]).toMatchObject({
+            data: { amount: null, item: undefined },
+            where: { id: 3 },
+        });
+    });
+
+    it('logs the lines that failed to parse', async () => {
+        await parseIngredients(recipe);
+
+        expect(loggerMock.warn).toHaveBeenCalledWith(
+            expect.objectContaining({ failed: [{ error: 'bad line', sentence: '???' }] }),
+            expect.any(String),
+        );
+    });
+});
+
+describe('parseIngredients() — no ingredients', () => {
+    it('returns the recipe without starting the parser', async () => {
+        const empty = { ...mockRecipe, ingredients: [] };
+
+        const result = await parseIngredients(empty);
+
+        expect(spawnSyncMock).not.toHaveBeenCalled();
+        expect(result).toBe(empty);
     });
 });

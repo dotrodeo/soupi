@@ -66,20 +66,23 @@ def ingredient_to_dict(ingredient):
 
 
 def parse_ingredients(raw_ingredients):
-    """Parse raw ingredient strings into structured data using ingredient-parser"""
+    """Parse raw ingredient strings into JSON-ready dicts, one per line, in order.
+
+    A line the parser can't read becomes {"sentence", "error"} instead of
+    failing the whole batch, so the other lines still get parsed.
+    """
     parsed = []
-    
+
     for raw_ingredient in raw_ingredients:
         try:
-            ingredient = parse_ingredient(raw_ingredient)
-            parsed.append(ingredient)
+            parsed.append(ingredient_to_dict(parse_ingredient(raw_ingredient)))
         except Exception as e:
             print(f"Error parsing ingredient '{raw_ingredient}': {e}", file=sys.stderr)
             parsed.append({
-                "raw": raw_ingredient,
+                "sentence": raw_ingredient,
                 "error": str(e)
             })
-    
+
     return parsed
 
 def main():
@@ -121,14 +124,12 @@ def main():
     elif args.json:
         ingredients = json.loads(args.json)
     
-    # Parse ingredients
-    if ingredients:
-        parsed_ingredients = parse_ingredients(ingredients)
-        result = [ingredient_to_dict(pi) for pi in parsed_ingredients]
-        
-        print(json.dumps(result, indent=2))
-    else:
-        recipe_data['error'] = 'No ingredients found on page'
-        
+    if args.url and not ingredients:
+        print(json.dumps({'error': 'No ingredients found on page'}))
+        sys.exit(1)
+
+    # No lines (a recipe without ingredients) is an empty list, not an error.
+    print(json.dumps(parse_ingredients(ingredients or []), indent=2))
+
 if __name__ == '__main__':
     main()
