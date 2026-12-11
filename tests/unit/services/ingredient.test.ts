@@ -7,15 +7,17 @@ vi.mock('../../../prisma/index', () => ({ default: prismaMock }));
 const loggerMock = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn() }));
 vi.mock('../../../utils/logger', () => ({ default: loggerMock }));
 
-// We'll mock spawnSync at the module level and update its return value per test
-const spawnSyncMock = vi.fn();
-vi.mock('node:child_process', () => ({ spawnSync: spawnSyncMock }));
+// The parser process is mocked; set what it returns per test.
+const runProcessMock = vi.fn();
+vi.mock('../../../utils/run-process', () => ({
+    runProcess: async (...args: unknown[]) => runProcessMock(...args),
+}));
 
 const { parseIngredients } = await import('../../../src/services/ingredient');
 
 // Set required env vars
 beforeEach(() => {
-    spawnSyncMock.mockClear();
+    runProcessMock.mockClear();
     process.env.NLP_PYTHON_PATH = '/usr/bin/python3';
     process.env.NLP_PARSER_PATH = '/app/python/parser.py';
 });
@@ -37,11 +39,11 @@ describe('parseIngredients() — error paths', () => {
         await expect(parseIngredients(mockRecipe)).rejects.toThrow(
             'NLP_PYTHON_PATH and NLP_PARSER_PATH are required',
         );
-        expect(spawnSyncMock).not.toHaveBeenCalled();
+        expect(runProcessMock).not.toHaveBeenCalled();
     });
 
-    it('throws when spawnSync returns an error', async () => {
-        spawnSyncMock.mockReturnValue({
+    it('throws when the parser process cannot start or times out', async () => {
+        runProcessMock.mockReturnValue({
             error: new Error('spawn ENOENT'),
             status: null,
             stderr: '',
@@ -54,7 +56,7 @@ describe('parseIngredients() — error paths', () => {
     });
 
     it('throws when exit code is non-zero', async () => {
-        spawnSyncMock.mockReturnValue({
+        runProcessMock.mockReturnValue({
             error: null,
             status: 1,
             stderr: 'SyntaxError: bad code',
@@ -65,7 +67,7 @@ describe('parseIngredients() — error paths', () => {
     });
 
     it('includes stderr in non-zero exit error message', async () => {
-        spawnSyncMock.mockReturnValue({
+        runProcessMock.mockReturnValue({
             error: null,
             status: 2,
             stderr: 'ImportError: no module',
@@ -76,13 +78,13 @@ describe('parseIngredients() — error paths', () => {
     });
 
     it('throws when stdout is empty', async () => {
-        spawnSyncMock.mockReturnValue({ error: null, status: 0, stderr: '', stdout: '' });
+        runProcessMock.mockReturnValue({ error: null, status: 0, stderr: '', stdout: '' });
 
         await expect(parseIngredients(mockRecipe)).rejects.toThrow('NLP parser produced no output');
     });
 
     it('throws when stdout is invalid JSON', async () => {
-        spawnSyncMock.mockReturnValue({
+        runProcessMock.mockReturnValue({
             error: null,
             status: 0,
             stderr: '',
@@ -95,7 +97,7 @@ describe('parseIngredients() — error paths', () => {
     });
 
     it('throws when stdout is valid JSON but not an array', async () => {
-        spawnSyncMock.mockReturnValue({
+        runProcessMock.mockReturnValue({
             error: null,
             status: 0,
             stderr: '',
@@ -110,7 +112,7 @@ describe('parseIngredients() — error paths', () => {
 
 describe('parseIngredients() — retry logic', () => {
     it('retries once when stdout starts with "Downloading"', async () => {
-        spawnSyncMock
+        runProcessMock
             .mockReturnValueOnce({
                 error: null,
                 status: 0,
@@ -124,11 +126,11 @@ describe('parseIngredients() — retry logic', () => {
 
         await parseIngredients(mockRecipe);
 
-        expect(spawnSyncMock).toHaveBeenCalledTimes(2);
+        expect(runProcessMock).toHaveBeenCalledTimes(2);
     });
 
     it('throws on second "Downloading" without infinite loop', async () => {
-        spawnSyncMock.mockReturnValue({
+        runProcessMock.mockReturnValue({
             error: null,
             status: 0,
             stderr: '',
@@ -138,13 +140,13 @@ describe('parseIngredients() — retry logic', () => {
         await expect(parseIngredients(mockRecipe)).rejects.toThrow(
             'NLP model is still downloading, please try again later',
         );
-        expect(spawnSyncMock).toHaveBeenCalledTimes(2);
+        expect(runProcessMock).toHaveBeenCalledTimes(2);
     });
 });
 
 describe('parseIngredients() — success path', () => {
     it('parses output and updates all ingredients in a transaction', async () => {
-        spawnSyncMock.mockReturnValue({
+        runProcessMock.mockReturnValue({
             error: null,
             status: 0,
             stderr: '',
@@ -167,7 +169,7 @@ describe('parseIngredients() — success path', () => {
         prismaMock.recipe.findUniqueOrThrow
             .mockResolvedValueOnce(mockRecipe as any) // initial fetch by id
             .mockResolvedValueOnce(mockRecipe as any); // final fetch after updates
-        spawnSyncMock.mockReturnValue({
+        runProcessMock.mockReturnValue({
             error: null,
             status: 0,
             stderr: '',
@@ -194,7 +196,7 @@ describe('parseIngredients() — lines the parser cannot fully read', () => {
         prismaMock.ingredient.update.mockClear();
         prismaMock.$transaction.mockResolvedValue([]);
         prismaMock.recipe.findUniqueOrThrow.mockResolvedValue(recipe as any);
-        spawnSyncMock.mockReturnValue({
+        runProcessMock.mockReturnValue({
             error: null,
             status: 0,
             stderr: '',
@@ -240,7 +242,7 @@ describe('parseIngredients() — no ingredients', () => {
 
         const result = await parseIngredients(empty);
 
-        expect(spawnSyncMock).not.toHaveBeenCalled();
+        expect(runProcessMock).not.toHaveBeenCalled();
         expect(result).toBe(empty);
     });
 });
