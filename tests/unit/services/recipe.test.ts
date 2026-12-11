@@ -14,6 +14,7 @@ vi.mock('../../../utils/sse', () => ({
 vi.mock('../../../src/services/ingredient', () => ({
     parseIngredients: vi.fn().mockResolvedValue(mockRecipe),
 }));
+vi.mock('../../../utils/logger', () => ({ default: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('../../../src/services/scraper', () => ({
     scrapeRecipe: vi.fn(),
 }));
@@ -102,6 +103,23 @@ describe('upsertRecipe()', () => {
             expect.objectContaining({
                 data: expect.objectContaining({ householdId: 1, name: 'Pancakes' }),
             }),
+        );
+    });
+
+    it('still saves when ingredient parsing fails, returning the unparsed recipe', async () => {
+        const { parseIngredients } = await import('../../../src/services/ingredient');
+        vi.mocked(parseIngredients).mockRejectedValueOnce(
+            new Error('NLP parser exited with code 1'),
+        );
+        prismaMock.recipe.create.mockResolvedValue(mockRecipe);
+        prismaMock.recipe.findUniqueOrThrow.mockResolvedValue(mockRecipe);
+        prismaMock.$transaction.mockResolvedValue([]);
+
+        const result = await upsertRecipe(1, { ingredients: ['1 cup flour'], name: 'Pancakes' });
+
+        expect(result).toEqual(mockRecipe);
+        expect(prismaMock.recipe.findUniqueOrThrow).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { id: mockRecipe.id } }),
         );
     });
 
