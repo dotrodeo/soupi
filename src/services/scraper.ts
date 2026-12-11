@@ -37,6 +37,8 @@ export interface RecipeJSON {
 }
 
 const SOCIAL_HOSTS = ['tiktok.com', 'instagram.com'];
+/** The whole AI call, its retries included; past it the import gives up. */
+const AI_TIMEOUT_MS = 30_000;
 
 /** Reads a recipe out of a page's HTML with rules only. Exported for tests. */
 export function parsePage(
@@ -83,41 +85,34 @@ export async function scrapeRecipe(
     const ai = await aiParse(text);
     if (!ai) return null;
     if (ai.recipe.ingredients.length === 0 && ai.externalLink && !isRetry) {
-        return scrapeRecipe(ai.externalLink, { allowAi, isRetry: true });
+        try {
+            return await scrapeRecipe(ai.externalLink, { allowAi, isRetry: true });
+        } catch (err) {
+            // The link is the AI's guess: a page that won't load just means no recipe.
+            logger.warn({ err, link: ai.externalLink, url }, 'Recipe link from the AI failed');
+            return null;
+        }
     }
     if (ai.recipe.ingredients.length === 0) return null;
     logger.info({ method: 'ai', url }, 'Recipe imported');
     return toRecipeJSON({ ...ai.recipe, name: ai.recipe.name ?? pageTitle($) }, url);
 }
 
-/** The AI fallback: text that might contain a recipe, read by an OpenAI model. */
+/**
+ * The AI fallback: text that might contain a recipe, read by an OpenAI model. A
+ * failure (an outage, a rate limit, output that doesn't fit the schema, the
+ * timeout) is no recipe, not an error: the rules already found nothing.
+ */
 async function aiParse(
     text: string,
 ): Promise<null | { externalLink?: string; recipe: ParsedRecipe }> {
-    const parsed = await generateObject({
-        model: openai('gpt-4o-mini'),
-        prompt: `
-            Parse the following text into a recipe and format it as JSON.
-            Never under any circumstances should you hallucinate recipe details.
-            Only include what you can confidently parse from the text.
-            If you cannot find a field, simply omit it from the output.
-            If you find a link to a recipe, return it in the externalLink field.
-            If you're not confident about any field, omit it.
-            The text may contain extraneous information, so only include relevant recipe details.
-
-            Text to parse:
-            ${text}
-        `,
-        schema: z.object({
-            cookTime: z.string().optional(),
-            externalLink: z.string().optional(),
-            ingredients: z.array(z.string()),
-            instructions: z.array(z.string()),
-            name: z.string().optional(),
-            prepTime: z.string().optional(),
-            servings: z.string().optional(),
-        }),
-    });
+    let parsed;
+    try {
+        parsed = await requestAiParse(text);
+    } catch (err) {
+        logger.warn({ err }, 'Recipe import AI fallback failed');
+        return null;
+    }
     const object = parsed?.object;
     if (!object) return null;
     return {
@@ -178,6 +173,36 @@ async function loadPage(url: string, social: boolean): Promise<string> {
     } finally {
         await browser.close();
     }
+}
+
+function requestAiParse(text: string) {
+    return generateObject({
+        abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
+        // The SDK's default, spelled out: two retries for rate limits and 5xx.
+        maxRetries: 2,
+        model: openai('gpt-4o-mini'),
+        prompt: `
+            Parse the following text into a recipe and format it as JSON.
+            Never under any circumstances should you hallucinate recipe details.
+            Only include what you can confidently parse from the text.
+            If you cannot find a field, simply omit it from the output.
+            If you find a link to a recipe, return it in the externalLink field.
+            If you're not confident about any field, omit it.
+            The text may contain extraneous information, so only include relevant recipe details.
+
+            Text to parse:
+            ${text}
+        `,
+        schema: z.object({
+            cookTime: z.string().optional(),
+            externalLink: z.string().optional(),
+            ingredients: z.array(z.string()),
+            instructions: z.array(z.string()),
+            name: z.string().optional(),
+            prepTime: z.string().optional(),
+            servings: z.string().optional(),
+        }),
+    });
 }
 
 function toRecipeJSON(recipe: ParsedRecipe, url: string): RecipeJSON {
