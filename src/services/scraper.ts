@@ -18,6 +18,7 @@ import {
     stripStepNumber,
 } from './import/common';
 import { fromHeadings, pageTitle, textLines } from './import/headings';
+import { cachedLookup, isSafeUrl } from './import/safe-url';
 import { fromJsonLd, fromMicrodata } from './import/structured';
 
 export type ImportMethod = 'ai' | 'caption' | 'headings' | 'json-ld' | 'microdata';
@@ -63,6 +64,11 @@ export async function scrapeRecipe(
     url: string,
     { allowAi = false, isRetry }: { allowAi?: boolean; isRetry?: boolean } = {},
 ): Promise<null | RecipeJSON> {
+    // The URL is the user's (or, on a retry, the AI's): never load a local one.
+    if (!(await isSafeUrl(url))) {
+        logger.warn({ url }, 'Recipe import refused a non-public URL');
+        return null;
+    }
     const social = isSocial(url);
     const html = await loadPage(url, social);
 
@@ -160,6 +166,20 @@ async function loadPage(url: string, social: boolean): Promise<string> {
     });
     try {
         const page = await browser.newPage();
+        // Check every request the page makes, redirects included, not just the
+        // first URL: a public page can redirect or link to a local address.
+        const lookup = cachedLookup();
+        await page.setRequestInterception(true);
+        page.on('request', async (request) => {
+            if (request.isInterceptResolutionHandled()) return;
+            const requestUrl = request.url();
+            const allowed =
+                /^(about|blob|data):/.test(requestUrl) || (await isSafeUrl(requestUrl, lookup));
+            if (request.isInterceptResolutionHandled()) return;
+            await (allowed ? request.continue() : request.abort('blockedbyclient')).catch(
+                () => {}, // The page may have closed meanwhile.
+            );
+        });
         // Present as the regular Chrome it is: several big recipe sites refuse a
         // "HeadlessChrome" user agent (owner decision, soupi#32).
         await page.setUserAgent((await browser.userAgent()).replace('HeadlessChrome', 'Chrome'));
