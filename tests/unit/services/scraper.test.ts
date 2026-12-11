@@ -5,6 +5,8 @@ const failingPages = new Set<string>();
 const generateObject = vi.fn();
 const setUserAgent = vi.fn();
 const setExtraHTTPHeaders = vi.fn();
+const setRequestInterception = vi.fn();
+let onRequest: ((request: unknown) => Promise<void>) | undefined;
 
 vi.mock('puppeteer', () => ({
     default: {
@@ -18,7 +20,11 @@ vi.mock('puppeteer', () => ({
                         if (failingPages.has(u)) throw new Error('Navigation timeout');
                         url = u;
                     }),
+                    on: vi.fn((event: string, handler: typeof onRequest) => {
+                        if (event === 'request') onRequest = handler;
+                    }),
                     setExtraHTTPHeaders,
+                    setRequestInterception,
                     setUserAgent,
                 };
             }),
@@ -33,6 +39,18 @@ vi.mock('ai', () => ({ generateObject: (...args: unknown[]) => generateObject(..
 vi.mock('@ai-sdk/openai', () => ({ openai: vi.fn(() => 'model') }));
 vi.mock('../../../utils/logger', () => ({
     default: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+}));
+// No real DNS in unit tests: every name is public except the ones listed here.
+const privateHosts: Record<string, string> = {
+    'db.internal': '172.18.0.2',
+    localhost: '127.0.0.1',
+};
+vi.mock('node:dns', () => ({
+    promises: {
+        lookup: vi.fn(async (host: string) => [
+            { address: privateHosts[host] ?? '93.184.215.14', family: 4 },
+        ]),
+    },
 }));
 
 const { scrapeRecipe } = await import('../../../src/services/scraper');
@@ -184,5 +202,44 @@ describe('scrapeRecipe()', () => {
         await expect(
             scrapeRecipe('https://www.tiktok.com/@cook/video/1', { allowAi: true }),
         ).resolves.toBeNull();
+    });
+
+    it('never loads a local or non-web URL', async () => {
+        const puppeteer = (await import('puppeteer')).default;
+        vi.mocked(puppeteer.launch).mockClear();
+        for (const url of [
+            'http://localhost:3000/',
+            'http://127.0.0.1/',
+            'http://192.168.1.20/recipes',
+            'http://db.internal:5432/',
+            'http://[::1]/',
+            'file:///etc/passwd',
+            'not a url',
+        ]) {
+            await expect(scrapeRecipe(url)).resolves.toBeNull();
+        }
+        expect(puppeteer.launch).not.toHaveBeenCalled();
+    });
+
+    it("blocks the page's own requests to local addresses", async () => {
+        pages.set('https://example.com/toast', recipePage);
+        await scrapeRecipe('https://example.com/toast');
+        expect(setRequestInterception).toHaveBeenCalledWith(true);
+
+        const request = (url: string) => ({
+            abort: vi.fn(async () => {}),
+            continue: vi.fn(async () => {}),
+            isInterceptResolutionHandled: () => false,
+            url: () => url,
+        });
+        const redirect = request('http://192.168.1.20/admin');
+        const image = request('https://cdn.example.com/toast.jpg');
+        const inline = request('data:image/png;base64,AAAA');
+        for (const r of [redirect, image, inline]) await onRequest!(r);
+
+        expect(redirect.abort).toHaveBeenCalled();
+        expect(redirect.continue).not.toHaveBeenCalled();
+        expect(image.continue).toHaveBeenCalled();
+        expect(inline.continue).toHaveBeenCalled();
     });
 });
