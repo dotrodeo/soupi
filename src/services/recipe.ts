@@ -2,6 +2,7 @@ import { Prisma, Recipe } from '@prisma/client';
 
 import prisma from '../../prisma';
 import { SSEMessageType } from '../../utils/constants';
+import logger from '../../utils/logger';
 import { broadcast } from '../../utils/sse';
 import { parseIngredients } from './ingredient';
 import { applyPantryUsage } from './pantry-usage';
@@ -241,5 +242,17 @@ const processIngredients = async (recipe: Recipe, ingredients?: IngredientInput[
         ]);
     }
 
-    return parseIngredients(recipe.id);
+    // Parsing (amount, unit, item) is best effort: the recipe and its lines are
+    // already saved, so a parser failure mustn't turn the save into an error (the
+    // client would retry and make a duplicate). Unparsed lines show their text,
+    // and the next save of the recipe parses them again.
+    try {
+        return await parseIngredients(recipe.id);
+    } catch (err) {
+        logger.error({ err, recipeId: recipe.id }, 'Ingredient parsing failed; saved unparsed');
+        return prisma.recipe.findUniqueOrThrow({
+            include: { ingredients: true, tags: true },
+            where: { id: recipe.id },
+        });
+    }
 };
