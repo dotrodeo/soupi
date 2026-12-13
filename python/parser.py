@@ -12,6 +12,17 @@ import scraper
 from ingredient_parser import parse_ingredient
 from fractions import Fraction
 
+def flat_amounts(amounts):
+    """Amounts with each composite one ("1/2 cup plus 2 tablespoons", "2 lbs 4 oz")
+    replaced by its parts, in order. A CompositeIngredientAmount has no quantity
+    or unit of its own, so reading those used to fail the whole line."""
+    flat = []
+    for amount in amounts:
+        parts = getattr(amount, "amounts", None)
+        flat.extend(parts if parts is not None else [amount])
+    return flat
+
+
 def ingredient_to_dict(ingredient):
     def text_to_dict(text_obj):
         if text_obj is None:
@@ -56,7 +67,7 @@ def ingredient_to_dict(ingredient):
     return {
         "name": [text_to_dict(n) for n in ingredient.name],
         "size": text_to_dict(ingredient.size),  # <-- convert size properly
-        "amount": [amount_to_dict(a) for a in ingredient.amount],
+        "amount": [amount_to_dict(a) for a in flat_amounts(ingredient.amount)],
         "preparation": text_to_dict(ingredient.preparation),  # already handled
         "comment": text_to_dict(ingredient.comment),
         "purpose": text_to_dict(ingredient.purpose),
