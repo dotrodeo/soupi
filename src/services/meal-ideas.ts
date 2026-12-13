@@ -302,7 +302,7 @@ function remember(key: string, ideas: MealIdea[]): void {
 async function staplesFor(householdId: number): Promise<string[]> {
     const links = await prisma.ingredientLink.findMany({
         select: { name: true },
-        where: { householdId, pantryItemId: null },
+        where: { householdId, noMatch: false, pantryItemId: null },
     });
     return [...new Set([...BASIC_STAPLES, ...links.map((link) => link.name)])];
 }

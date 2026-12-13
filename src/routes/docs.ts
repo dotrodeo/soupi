@@ -582,7 +582,8 @@ registry.registerPath({
         404: { description: 'Pantry item not found' },
     },
     security: secured,
-    summary: 'Match an ingredient to a pantry item, or mark it untracked',
+    summary:
+        'Match an ingredient to a pantry item, mark it untracked, or mark it not in the pantry',
     tags: ['Ingredient links'],
 });
 

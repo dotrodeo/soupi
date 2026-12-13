@@ -48,8 +48,8 @@ describe('upsertLink()', () => {
         });
         expect(prismaMock.ingredientLink.upsert).toHaveBeenCalledWith(
             expect.objectContaining({
-                create: { householdId: 7, name: 'scallions', pantryItemId: 3 },
-                update: { pantryItemId: 3 },
+                create: { householdId: 7, name: 'scallions', noMatch: false, pantryItemId: 3 },
+                update: { noMatch: false, pantryItemId: 3 },
                 where: { householdId_name: { householdId: 7, name: 'scallions' } },
             }),
         );
@@ -70,7 +70,19 @@ describe('upsertLink()', () => {
         expect(prismaMock.pantryItem.findFirst).not.toHaveBeenCalled();
         expect(prismaMock.ingredientLink.upsert).toHaveBeenCalledWith(
             expect.objectContaining({
-                create: { householdId: 7, name: 'water', pantryItemId: null },
+                create: { householdId: 7, name: 'water', noMatch: false, pantryItemId: null },
+            }),
+        );
+    });
+
+    it('marks an ingredient as not in the pantry, with no pantry item', async () => {
+        await upsertLink(7, { name: 'Tomato Sauce', noMatch: true, pantryItemId: 3 });
+
+        expect(prismaMock.pantryItem.findFirst).not.toHaveBeenCalled();
+        expect(prismaMock.ingredientLink.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: { householdId: 7, name: 'tomato sauce', noMatch: true, pantryItemId: null },
+                update: { noMatch: true, pantryItemId: null },
             }),
         );
     });
