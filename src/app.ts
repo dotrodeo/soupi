@@ -13,6 +13,7 @@ import eventRoutes from './routes/events';
 import healthRoutes from './routes/health';
 import householdRoutes from './routes/household';
 import ingredientLinkRoutes from './routes/ingredient-link';
+import { mcpRoutes } from './routes/mcp';
 import mealRoutes from './routes/meal';
 import mealIdeaRoutes from './routes/meal-ideas';
 import metaRoutes from './routes/meta';
@@ -91,6 +92,12 @@ const corsOrigins = process.env.CORS_ORIGINS?.split(',')
 app.use(cors(corsOrigins?.length ? { origin: corsOrigins } : {}));
 app.use(express.json());
 app.use(pinoHttp({ logger }));
+
+// MCP for AI assistants (routes/mcp.ts), when MCP_RESOURCE_URL is set. Ahead of
+// authenticate(): it verifies Clerk OAuth access tokens itself, not session tokens.
+const mcp = mcpRoutes({ limit: generalRateLimit });
+if (mcp) app.use(mcp);
+
 // Clerk, or a demo token (middleware/auth.ts). Clerk's debug output is verbose;
 // it's on only with LOG_LEVEL=debug.
 app.use(authenticate());
