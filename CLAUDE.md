@@ -73,8 +73,13 @@ line into amount, unit and item.
   (`@modelcontextprotocol/server`, stateless, a new `McpServer` per request). Auth is
   Clerk OAuth via `@clerk/mcp-tools` (`clerkInstrumentHandler`, `discoverable: false`,
   reporting off), mounted ahead of `authenticate()`, so session JWTs and demo tokens
-  never reach it. Tools get the user with `mcpUserId(ctx)` and must scope every lookup
-  to that user's households, as the HTTP routes do. Tests: a real MCP client against
+  never reach it. Tools (`src/mcp/tools/`) wrap their body in `run()` and get the
+  household with `resolveHousehold(mcpUserId(ctx), args.householdId)` (`src/mcp/context.ts`),
+  which allows only the user's own households; scope every lookup to it, as the HTTP
+  routes do. Read tools: whoami, search_recipes, get_recipe, get_pantry,
+  get_shopping_list, get_meal_plan. "What's missing" uses `src/mcp/pantry-match.ts`, a
+  port of sous-web's client-side matcher (`lib/ingredientMatch.ts` + `recipeHelper.ts`):
+  change both together. Tests: a real MCP client against
   the routes with a fake Clerk client (`tests/unit/routes/mcp.test.ts`).
 - Ingredients have an `optional` flag. Recipe saves take each ingredient as a plain
   line or `{ sentence, optional }`; a plain line is optional when it says
