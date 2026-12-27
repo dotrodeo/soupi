@@ -68,6 +68,19 @@ line into amount, unit and item.
   `demo_`; `User`/`Household.demoExpiresAt` is set, and an hourly job deletes them
   24 h later with everything in the household. Demos can't join or be joined, never
   get the import's AI fallback, and get `DEMO_AI_LIMIT` metered meal idea requests.
+- MCP (`/mcp`, `src/routes/mcp.ts` + `src/mcp/server.ts`, on only when
+  `MCP_RESOURCE_URL` is set): an MCP server for AI assistants, MCP SDK v2
+  (`@modelcontextprotocol/server`, stateless, a new `McpServer` per request). Auth is
+  Clerk OAuth via `@clerk/mcp-tools` (`clerkInstrumentHandler`, `discoverable: false`,
+  reporting off), mounted ahead of `authenticate()`, so session JWTs and demo tokens
+  never reach it. Tools (`src/mcp/tools/`) wrap their body in `run()` and get the
+  household with `resolveHousehold(mcpUserId(ctx), args.householdId)` (`src/mcp/context.ts`),
+  which allows only the user's own households; scope every lookup to it, as the HTTP
+  routes do. Read tools: whoami, search_recipes, get_recipe, get_pantry,
+  get_shopping_list, get_meal_plan. "What's missing" uses `src/mcp/pantry-match.ts`, a
+  port of sous-web's client-side matcher (`lib/ingredientMatch.ts` + `recipeHelper.ts`):
+  change both together. Tests: a real MCP client against
+  the routes with a fake Clerk client (`tests/unit/routes/mcp.test.ts`).
 - Ingredients have an `optional` flag. Recipe saves take each ingredient as a plain
   line or `{ sentence, optional }`; a plain line is optional when it says
   "optional" (`toIngredientRow()` in `services/recipe.ts`).
