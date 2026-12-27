@@ -114,7 +114,9 @@ To turn it on:
 
 Then add the URL as a custom connector in your assistant. soupi serves the protected
 resource metadata clients look for at `/.well-known/oauth-protected-resource/mcp`.
-Tools are in `src/mcp/server.ts`.
+The tools (`src/mcp/tools/`) can look up who you are and your households, search
+recipes (including what you can make right now), read a recipe with what's missing,
+and read the pantry, shopping list and meal plan.
 
 ## Self-hosting
 
