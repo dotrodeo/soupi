@@ -1,69 +1,13 @@
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import express from 'express';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { prismaMock } from '../../mocks/prisma';
+import { GOOD_TOKEN, useMcpServer } from '../mcp/harness';
 
-// The /mcp endpoint end to end: a real MCP client against routes/mcp.ts, with a fake
-// Clerk client standing in for OAuth token verification.
-process.env.CLERK_PUBLISHABLE_KEY = `pk_test_${Buffer.from('clerk.sous.example$').toString('base64')}`;
-process.env.CLERK_SECRET_KEY = 'sk_test_x';
-
+// The /mcp endpoint end to end: auth, discovery and the read tools.
+const getUser = vi.hoisted(() => vi.fn());
+vi.mock('@clerk/express', () => ({ clerkClient: { users: { getUser } } }));
 const { mcpRoutes } = await import('../../../src/routes/mcp');
-
-const GOOD_TOKEN = 'oat_good';
-const fakeClerk = {
-    async authenticateRequest(request: Request, options: { audience: string | string[] }) {
-        const token = request.headers.get('authorization')?.replace('Bearer ', '');
-        const audiences = [options.audience].flat();
-        if (token !== GOOD_TOKEN || !audiences.includes(resourceUrl)) {
-            return { isAuthenticated: false as const, message: 'invalid', reason: 'token-invalid' };
-        }
-        return {
-            isAuthenticated: true as const,
-            toAuth: () => ({
-                clientId: 'client_1',
-                getToken: async () => token,
-                id: 'oat_1',
-                isAuthenticated: true,
-                scopes: ['profile'],
-                subject: 'user_1',
-                tokenType: 'oauth_token',
-                userId: 'user_1',
-            }),
-        };
-    },
-};
-
-let server: Server;
-let base: string;
-let resourceUrl: string;
-
-beforeAll(async () => {
-    const app = express();
-    app.use(express.json());
-    server = app.listen(0);
-    await new Promise<void>((resolve) => server.once('listening', () => resolve()));
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    resourceUrl = `${base}/mcp`;
-    app.use(mcpRoutes({ clerkClient: fakeClerk, resourceUrl })!);
-});
-afterAll(() => {
-    server.close();
-});
-
-async function connect(token: string) {
-    const client = new Client({ name: 'test', version: '1.0.0' });
-    await client.connect(
-        new StreamableHTTPClientTransport(new URL(resourceUrl), {
-            requestInit: { headers: { Authorization: `Bearer ${token}` } },
-        }),
-    );
-    return client;
-}
+const { call, connect, state } = useMcpServer();
 
 describe('mcpRoutes', () => {
     it('is off without a resource URL', () => {
@@ -71,16 +15,16 @@ describe('mcpRoutes', () => {
     });
 
     it('serves protected resource metadata pointing at Clerk', async () => {
-        const res = await fetch(`${base}/.well-known/oauth-protected-resource/mcp`);
+        const res = await fetch(`${state.base}/.well-known/oauth-protected-resource/mcp`);
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.resource).toBe(resourceUrl);
+        expect(body.resource).toBe(state.resourceUrl);
         expect(body.authorization_servers).toEqual(['https://clerk.sous.example']);
         expect(body.resource_name).toBe('Sous');
     });
 
     it('answers a request without a token with a 401 challenge', async () => {
-        const res = await fetch(resourceUrl, {
+        const res = await fetch(state.resourceUrl, {
             body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'tools/list' }),
             headers: {
                 Accept: 'application/json, text/event-stream',
@@ -90,8 +34,9 @@ describe('mcpRoutes', () => {
         });
         expect(res.status).toBe(401);
         expect(res.headers.get('www-authenticate')).toContain(
-            `resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`,
+            `resource_metadata="${state.base}/.well-known/oauth-protected-resource/mcp"`,
         );
+        expect(res.headers.get('www-authenticate')).toContain('scope="profile"');
     });
 
     it('rejects a token Clerk does not accept', async () => {
@@ -105,19 +50,33 @@ describe('mcpRoutes', () => {
         await client.close();
     });
 
-    it('whoami returns the token user and their households', async () => {
+    it('whoami returns the live Clerk profile and households with member names', async () => {
+        getUser.mockResolvedValue({
+            firstName: 'Derek',
+            fullName: 'Derek W',
+            primaryEmailAddress: { emailAddress: 'new@example.com' },
+            username: 'dw',
+        });
         prismaMock.user.findFirst.mockResolvedValue({
             aiEnabled: true,
             defaultHouseholdId: 2,
             email: 'cook@example.com',
             households: [
-                { id: 2, name: 'Home' },
-                { id: 5, name: 'Cabin' },
+                {
+                    id: 2,
+                    members: [
+                        { id: 'user_1', name: 'Cook' },
+                        { id: 'user_2', name: 'Sam' },
+                    ],
+                    name: 'Home',
+                },
+                { id: 5, members: [{ id: 'user_1', name: '' }], name: 'Cabin' },
             ],
             name: 'Cook',
         } as never);
         const client = await connect(GOOD_TOKEN);
         const result = await client.callTool({ arguments: {}, name: 'whoami' });
+        expect(getUser).toHaveBeenCalledWith('user_1');
         expect(prismaMock.user.findFirst).toHaveBeenCalledWith(
             expect.objectContaining({
                 where: { deletedAt: null, demoExpiresAt: null, id: 'user_1' },
@@ -127,12 +86,42 @@ describe('mcpRoutes', () => {
         expect(result.structuredContent).toEqual({
             aiEnabled: true,
             defaultHouseholdId: 2,
-            email: 'cook@example.com',
+            email: 'new@example.com',
+            firstName: 'Derek',
             households: [
-                { id: 2, isDefault: true, name: 'Home' },
-                { id: 5, isDefault: false, name: 'Cabin' },
+                {
+                    id: 2,
+                    isDefault: true,
+                    members: [
+                        { isYou: true, name: 'Cook' },
+                        { isYou: false, name: 'Sam' },
+                    ],
+                    name: 'Home',
+                },
+                { id: 5, isDefault: false, members: [{ isYou: true, name: null }], name: 'Cabin' },
             ],
+            name: 'Derek W',
+            username: 'dw',
+        });
+        await client.close();
+    });
+
+    it("whoami falls back to Sous's copy when Clerk can't be reached", async () => {
+        getUser.mockRejectedValue(new Error('clerk down'));
+        prismaMock.user.findFirst.mockResolvedValue({
+            aiEnabled: false,
+            defaultHouseholdId: 2,
+            email: 'cook@example.com',
+            households: [],
             name: 'Cook',
+        } as never);
+        const client = await connect(GOOD_TOKEN);
+        const result = await client.callTool({ arguments: {}, name: 'whoami' });
+        expect(result.structuredContent).toMatchObject({
+            email: 'cook@example.com',
+            firstName: null,
+            name: 'Cook',
+            username: null,
         });
         await client.close();
     });
@@ -153,14 +142,6 @@ describe('read tools', () => {
             { id: 2, name: 'Home' },
             { id: 5, name: 'Cabin' },
         ],
-    };
-    const call = async (name: string, args: Record<string, unknown> = {}) => {
-        const client = await connect(GOOD_TOKEN);
-        try {
-            return await client.callTool({ arguments: args, name });
-        } finally {
-            await client.close();
-        }
     };
     const pantry = [
         { id: 1, isInStock: true, isLow: false, name: 'chicken thighs' },

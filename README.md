@@ -116,7 +116,9 @@ Then add the URL as a custom connector in your assistant. soupi serves the prote
 resource metadata clients look for at `/.well-known/oauth-protected-resource/mcp`.
 The tools (`src/mcp/tools/`) can look up who you are and your households, search
 recipes (including what you can make right now), read a recipe with what's missing,
-and read the pantry, shopping list and meal plan.
+read the pantry, shopping list and meal plan, and change them: update pantry items,
+add to and check off the shopping list, plan recipes and meals, mark them made, and
+import a recipe from a URL.
 
 ## Self-hosting
 
