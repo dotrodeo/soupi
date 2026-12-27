@@ -13,6 +13,9 @@ const EnvSchema = z.object({
     DEMO_TOKEN_SECRET: z.string().min(32).optional(),
     HOST: z.string().default('0.0.0.0'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    // Optional: the MCP endpoint's public URL (https://<api host>/mcp). Set, it turns
+    // MCP on (routes/mcp.ts); the Clerk instance must have it registered as an MCP server.
+    MCP_RESOURCE_URL: z.string().url().optional(),
     // The model meal ideas use; change it to step up (claude-sonnet-5-5, claude-opus-5-5).
     MEAL_IDEAS_MODEL: z.string().min(1).default('claude-haiku-5-5'),
     NLP_PARSER_PATH: z.string().min(1).optional(),

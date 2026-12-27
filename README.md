@@ -88,12 +88,33 @@ required ones.
 | `PORT`, `HOST`                                     | no       | Listen address. Defaults: `3000` and `0.0.0.0`. `.env.example` and the Docker image use `8080`.                                                                                                            |
 | `APP_URL`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | no       | Timer alerts by web push. `APP_URL` is your sous-web URL (notifications link to it); generate the key pair with `npx web-push generate-vapid-keys`, one pair per environment. All three set turns push on. |
 | `DEMO_TOKEN_SECRET`                                | no       | Turns on "try the demo" (`POST /demo`): each visitor gets a throwaway household with sample data, deleted after 24 hours. At least 32 characters (`openssl rand -base64 48`).                              |
+| `MCP_RESOURCE_URL`                                 | no       | Turns on the MCP endpoint for AI assistants: this API's public `/mcp` URL, such as `https://api.sous.example.com/mcp`. See [MCP](#mcp).                                                                    |
 | `LOG_LEVEL`                                        | no       | `fatal`, `error`, `warn`, `info` (default), `debug` or `trace`.                                                                                                                                            |
 | `RUN_MIGRATIONS`                                   | no       | Docker image only. `true` (default) runs `prisma migrate deploy` before the server starts.                                                                                                                 |
 
 **Clerk:** sous-web signs users in with an email and password, verified by an
 emailed code, so enable those in your Clerk application. Development keys
 (`pk_test_…`) work locally; a production Clerk instance is tied to your own domain.
+
+## MCP
+
+soupi can serve an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp`, so an AI
+assistant such as Claude can read and update your Sous data. It uses the stateless
+Streamable HTTP transport, and Clerk is the OAuth authorization server: the assistant
+sends you to your Clerk sign-in page, and soupi accepts only Clerk OAuth access tokens
+issued for this endpoint.
+
+To turn it on:
+
+1. In the Clerk dashboard, register the endpoint under **Agents > MCP servers** with
+   its full URL (`https://<api host>/mcp`), or run `clerk agents mcp configure`.
+2. Under **OAuth applications > Settings**, turn on **Include Audience** and **Allow
+   public clients to connect**.
+3. Set `MCP_RESOURCE_URL` to the same URL and restart.
+
+Then add the URL as a custom connector in your assistant. soupi serves the protected
+resource metadata clients look for at `/.well-known/oauth-protected-resource/mcp`.
+Tools are in `src/mcp/server.ts`.
 
 ## Self-hosting
 
