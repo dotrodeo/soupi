@@ -76,7 +76,7 @@ line into amount, unit and item.
   never reach it. Tools (`src/mcp/tools/`) wrap their body in `run()` and get the
   household with `resolveHousehold(mcpUserId(ctx), args.householdId)` (`src/mcp/context.ts`),
   which allows only the user's own households; scope every lookup to it, as the HTTP
-  routes do. Read tools: whoami, search_recipes, get_recipe, get_pantry,
+  routes do. Read tools: whoami (live Clerk profile, household member names; never other members' emails), search_recipes, get_recipe, get_pantry,
   get_shopping_list, get_meal_plan. Write tools call the same services as the routes
   (so SSE still fires): update_pantry_item, add_to_shopping_list,
   check_off_shopping_list, add_to_meal_plan (plan days at noon UTC, like sous-web),
