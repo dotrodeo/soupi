@@ -23,6 +23,14 @@ export const READ_ONLY = {
     readOnlyHint: true,
 } as const;
 
+/** Annotations for tools that change data but never delete it. */
+export const WRITE = {
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+    readOnlyHint: false,
+} as const;
+
 /** A problem to tell the assistant about (a bad id, no account): an isError result. */
 export class ToolError extends Error {}
 

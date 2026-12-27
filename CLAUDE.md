@@ -77,7 +77,11 @@ line into amount, unit and item.
   household with `resolveHousehold(mcpUserId(ctx), args.householdId)` (`src/mcp/context.ts`),
   which allows only the user's own households; scope every lookup to it, as the HTTP
   routes do. Read tools: whoami, search_recipes, get_recipe, get_pantry,
-  get_shopping_list, get_meal_plan. "What's missing" uses `src/mcp/pantry-match.ts`, a
+  get_shopping_list, get_meal_plan. Write tools call the same services as the routes
+  (so SSE still fires): update_pantry_item, add_to_shopping_list,
+  check_off_shopping_list, add_to_meal_plan (plan days at noon UTC, like sous-web),
+  remove_from_meal_plan, mark_made, import_recipe (rate limited per user in memory,
+  since every MCP call comes from the assistant's IPs). "What's missing" uses `src/mcp/pantry-match.ts`, a
   port of sous-web's client-side matcher (`lib/ingredientMatch.ts` + `recipeHelper.ts`):
   change both together. Tests: a real MCP client against
   the routes with a fake Clerk client (`tests/unit/routes/mcp.test.ts`).

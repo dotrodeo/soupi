@@ -53,6 +53,8 @@ export function mcpRoutes({
         limit,
         clerkInstrumentHandler(createMcpHandler(createMcpServer), {
             ...(clerkClient ? { clerkClient } : {}),
+            // Scope hint in the 401 challenge: the user id is all the tools need.
+            challengeScopes: ['profile'],
             // Every request needs a token, tools/list included: the classic flow every
             // client knows (a 401 starts sign-in), and nothing is answered anonymously.
             discoverable: false,

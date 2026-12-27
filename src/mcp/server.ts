@@ -7,13 +7,17 @@ import { McpServer } from '@modelcontextprotocol/server';
 import PackageJson from '../../package.json';
 import { registerAccountTools } from './tools/account';
 import { registerPantryTools } from './tools/pantry';
+import { registerPantryEditTools } from './tools/pantry-edit';
 import { registerPlanTools } from './tools/plan';
+import { registerPlanEditTools } from './tools/plan-edit';
+import { registerRecipeImportTools } from './tools/recipe-import';
 import { registerRecipeTools } from './tools/recipes';
 
 const INSTRUCTIONS =
     'Sous is a shared household cooking app: saved recipes, a meal plan, a pantry and a shopping list. ' +
     'Tools work on the user’s default household unless given a householdId; whoami lists their households. ' +
-    'To answer "what can I make", use search_recipes with canMakeNow, then get_recipe for the details.';
+    'To answer "what can I make", use search_recipes with canMakeNow, then get_recipe for the details. ' +
+    'Changes are shared with everyone in the household, so confirm with the user before changing data.';
 
 export function createMcpServer(): McpServer {
     const server = new McpServer(
@@ -24,5 +28,8 @@ export function createMcpServer(): McpServer {
     registerRecipeTools(server);
     registerPantryTools(server);
     registerPlanTools(server);
+    registerPantryEditTools(server);
+    registerPlanEditTools(server);
+    registerRecipeImportTools(server);
     return server;
 }
