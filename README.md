@@ -119,7 +119,8 @@ recipes (including what you can make right now), read a recipe with what's missi
 read the pantry, shopping list and meal plan, and change them: update pantry items,
 merge duplicates or delete them, add to and check off the shopping list, plan recipes
 and meals, mark them made, import a recipe from a URL, save its own meal and recipe
-ideas, and see and edit swap groups or turn a swap off for one recipe.
+ideas, see and edit swap groups or turn a swap off for one recipe, and create, rename
+and delete recipe tags or change which recipes have them.
 
 ## Self-hosting
 
