@@ -82,7 +82,11 @@ line into amount, unit and item.
   check_off_shopping_list, add_to_meal_plan (plan days at noon UTC, like sous-web),
   remove_from_meal_plan, mark_made, import_recipe (rate limited per user in memory,
   since every MCP call comes from the assistant's IPs), create_meal and save_recipe
-  (the assistant's own ideas; there is no MCP meal-ideas tool, the assistant is the AI). "What's missing" uses `src/mcp/pantry-match.ts`, a
+  (the assistant's own ideas; there is no MCP meal-ideas tool, the assistant is the AI),
+  merge_pantry_items and delete_pantry_item (ids only, since duplicates share a name).
+  Recipes don't store pantry item ids; meals and ingredient links do, and deleting is
+  soft, so a merge (`services/pantry-merge.ts`) repoints both to the kept item, and a
+  plain delete refuses while either uses the item unless told otherwise. "What's missing" uses `src/mcp/pantry-match.ts`, a
   port of sous-web's client-side matcher (`lib/ingredientMatch.ts` + `recipeHelper.ts`):
   change both together. Tests: a real MCP client against
   the routes with a fake Clerk client (`tests/unit/routes/mcp.test.ts`).
