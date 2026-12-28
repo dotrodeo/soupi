@@ -23,6 +23,7 @@ import {
     MealIdeasRequestSchema,
     PushSubscriptionSchema,
     RemoveFromShoppingListSchema,
+    SetRecipeSwapSchema,
     UpdateSortOrderSchema,
     UpdateUserSchema,
     UpsertCategorySchema,
@@ -30,6 +31,7 @@ import {
     UpsertMealSchema,
     UpsertPantryItemSchema,
     UpsertRecipeSchema,
+    UpsertSwapGroupSchema,
     UpsertTimerSchema,
 } from '../schemas';
 
@@ -619,6 +621,71 @@ registry.registerPath({
     security: secured,
     summary: 'Remove an ingredient link (back to automatic matching)',
     tags: ['Ingredient links'],
+});
+
+// ─── Swap groups ──────────────────────────────────────────────────────────────
+
+registry.registerPath({
+    method: 'get',
+    path: '/household/{householdId}/swap-groups',
+    request: { params: householdParams },
+    responses: {
+        200: { description: 'Groups of ingredients the household uses in place of each other' },
+        403: { description: 'Access denied' },
+    },
+    security: secured,
+    summary: 'List swap groups',
+    tags: ['Swap groups'],
+});
+
+registry.registerPath({
+    method: 'post',
+    path: '/household/{householdId}/swap-groups',
+    request: {
+        body: { content: { 'application/json': { schema: UpsertSwapGroupSchema } } },
+        params: householdParams,
+    },
+    responses: {
+        200: { description: 'Group created, or replaced when the body has an id' },
+        400: { description: 'Invalid body' },
+        403: { description: 'Access denied' },
+        404: { description: 'Not found' },
+    },
+    security: secured,
+    summary: 'Create or edit a swap group',
+    tags: ['Swap groups'],
+});
+
+registry.registerPath({
+    method: 'delete',
+    path: '/household/{householdId}/swap-groups/{id}',
+    request: { params: householdParams.extend({ id: z.coerce.number().int().positive() }) },
+    responses: {
+        204: { description: 'Group deleted' },
+        403: { description: 'Access denied' },
+        404: { description: 'Not found' },
+    },
+    security: secured,
+    summary: 'Delete a swap group',
+    tags: ['Swap groups'],
+});
+
+registry.registerPath({
+    method: 'put',
+    path: '/household/{householdId}/recipes/{id}/swaps',
+    request: {
+        body: { content: { 'application/json': { schema: SetRecipeSwapSchema } } },
+        params: householdParams.extend({ id: RecipeIdParam }),
+    },
+    responses: {
+        200: { description: "The recipe's ingredients that swaps are off for" },
+        400: { description: 'Invalid body' },
+        403: { description: 'Access denied' },
+        404: { description: 'Not found' },
+    },
+    security: secured,
+    summary: 'Turn swaps for one ingredient of a recipe off or back on',
+    tags: ['Swap groups'],
 });
 
 // ─── Meal Plan ────────────────────────────────────────────────────────────────

@@ -22,6 +22,7 @@ import planRoutes from './routes/plan';
 import pushRoutes from './routes/push';
 import recipeRoutes from './routes/recipe';
 import shoppingListRoutes from './routes/shopping-list';
+import swapGroupRoutes from './routes/swap-group';
 import timerRoutes from './routes/timers';
 import userRoutes from './routes/user';
 
@@ -125,6 +126,7 @@ app.use(
     pantryRoutes,
     shoppingListRoutes,
     ingredientLinkRoutes,
+    swapGroupRoutes,
     categoryRoutes,
     planRoutes,
     mealRoutes,

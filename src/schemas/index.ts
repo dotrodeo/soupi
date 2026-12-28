@@ -80,6 +80,27 @@ export const UpsertIngredientLinkSchema = z
         message: 'noMatch takes no pantry item',
     });
 
+const uniqueCount = (names: string[]) =>
+    new Set(names.map((n) => n.replace(/\s+/g, ' ').toLowerCase())).size;
+
+/** Ingredients to use in place of each other, by name (normalized by the server). */
+export const UpsertSwapGroupSchema = z.object({
+    id: z.number().int().positive().optional(),
+    items: z
+        .array(z.string().trim().min(1).max(100))
+        .max(50)
+        .refine((items) => uniqueCount(items) >= 2, {
+            message: 'A swap group needs at least two ingredients',
+        }),
+    name: z.string().trim().min(1).max(60),
+});
+
+/** Whether swap groups apply to one ingredient (by name) of a recipe. */
+export const SetRecipeSwapSchema = z.object({
+    allowed: z.boolean(),
+    name: z.string().trim().min(1).max(500),
+});
+
 export const UpsertCategorySchema = z.object({
     icon: z.string().nullable().optional(),
     id: z.number().int().positive().optional(),

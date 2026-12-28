@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import prisma from '../../prisma';
-import { DEFAULT_CATEGORIES, DEFAULT_TAGS } from '../../utils/constants';
+import { DEFAULT_CATEGORIES, DEFAULT_SWAP_GROUPS, DEFAULT_TAGS } from '../../utils/constants';
 import { DEMO_USER_PREFIX, signDemoToken } from '../../utils/demo-token';
 import { generateUniqueJoinCode } from '../../utils/joinCode';
 import logger from '../../utils/logger';
@@ -79,6 +79,7 @@ export async function createDemo(
                         },
                     },
                     recipeTags: { create: DEFAULT_TAGS },
+                    swapGroups: { create: DEFAULT_SWAP_GROUPS },
                 },
                 include: { pantries: { include: { itemCategories: true } } },
             });

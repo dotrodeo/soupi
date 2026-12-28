@@ -34,6 +34,34 @@ export const DEFAULT_TAGS = [
     { name: 'vegetarian' },
 ];
 
+/** Swap groups a new household starts with. Only swaps that work in nearly any dish;
+ *  the swap_groups migration gave the same ones to the households of the time. */
+export const DEFAULT_SWAP_GROUPS = [
+    {
+        items: [
+            'vegetable oil',
+            'canola oil',
+            'neutral oil',
+            'avocado oil',
+            'grapeseed oil',
+            'sunflower oil',
+            'safflower oil',
+            'corn oil',
+            'light olive oil',
+            'peanut oil',
+        ],
+        name: 'neutral oils',
+    },
+    {
+        items: ['chicken broth', 'chicken stock', 'chicken bone broth'],
+        name: 'chicken broth and stock',
+    },
+    {
+        items: ['onion', 'yellow onion', 'white onion', 'sweet onion'],
+        name: 'cooking onions',
+    },
+];
+
 export enum SSEMessageType {
     CATEGORY_UPDATE = 'category_update',
     PANTRY_UPDATE = 'pantry_update',

@@ -13,6 +13,7 @@ model Household {
   recipeTags         RecipeTag[]
   plans              Plan[]
   ingredientLinks    IngredientLink[]
+  swapGroups         SwapGroup[]
   meals              Meal[]
   mealIdeaDismissals MealIdeaDismissal[]
 }

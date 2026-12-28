@@ -1,0 +1,17 @@
+// Ingredients a household is happy to use in place of each other, such as neutral
+// oils: a recipe that calls for one counts as ready when another is in stock.
+// Different from an IngredientLink, which says an ingredient *is* a pantry item.
+model SwapGroup {
+  id        Int      @id @default(autoincrement())
+  name      String
+  // Normalized ingredient names, in order of preference.
+  items     String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Cascade, so deleting an expired demo household takes its groups along.
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  householdId Int
+
+  @@index([householdId])
+}
