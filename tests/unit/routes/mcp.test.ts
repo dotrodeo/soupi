@@ -5,7 +5,8 @@ import { GOOD_TOKEN, useMcpServer } from '../mcp/harness';
 
 // The /mcp endpoint end to end: auth, discovery and the read tools.
 const getUser = vi.hoisted(() => vi.fn());
-vi.mock('@clerk/express', () => ({ clerkClient: { users: { getUser } } }));
+const getUserListWithoutCount = vi.hoisted(() => vi.fn());
+vi.mock('@clerk/express', () => ({ clerkClient: { users: { getUser, getUserListWithoutCount } } }));
 const { mcpRoutes } = await import('../../../src/routes/mcp');
 const { call, connect, state } = useMcpServer();
 
@@ -57,6 +58,12 @@ describe('mcpRoutes', () => {
             primaryEmailAddress: { emailAddress: 'new@example.com' },
             username: 'dw',
         });
+        getUserListWithoutCount.mockResolvedValue({
+            data: [
+                { fullName: 'Sam Lee', id: 'user_2' },
+                { fullName: null, id: 'user_3' },
+            ],
+        });
         prismaMock.user.findFirst.mockResolvedValue({
             aiEnabled: true,
             defaultHouseholdId: 2,
@@ -67,6 +74,7 @@ describe('mcpRoutes', () => {
                     members: [
                         { id: 'user_1', name: 'Cook' },
                         { id: 'user_2', name: 'Sam' },
+                        { id: 'user_3', name: 'Pat' },
                     ],
                     name: 'Home',
                 },
@@ -77,6 +85,10 @@ describe('mcpRoutes', () => {
         const client = await connect(GOOD_TOKEN);
         const result = await client.callTool({ arguments: {}, name: 'whoami' });
         expect(getUser).toHaveBeenCalledWith('user_1');
+        expect(getUserListWithoutCount).toHaveBeenCalledWith({
+            limit: 100,
+            userId: ['user_2', 'user_3'],
+        });
         expect(prismaMock.user.findFirst).toHaveBeenCalledWith(
             expect.objectContaining({
                 where: { deletedAt: null, demoExpiresAt: null, id: 'user_1' },
@@ -93,12 +105,18 @@ describe('mcpRoutes', () => {
                     id: 2,
                     isDefault: true,
                     members: [
-                        { isYou: true, name: 'Cook' },
-                        { isYou: false, name: 'Sam' },
+                        { isYou: true, name: 'Derek W' },
+                        { isYou: false, name: 'Sam Lee' },
+                        { isYou: false, name: 'Pat' },
                     ],
                     name: 'Home',
                 },
-                { id: 5, isDefault: false, members: [{ isYou: true, name: null }], name: 'Cabin' },
+                {
+                    id: 5,
+                    isDefault: false,
+                    members: [{ isYou: true, name: 'Derek W' }],
+                    name: 'Cabin',
+                },
             ],
             name: 'Derek W',
             username: 'dw',
@@ -108,11 +126,21 @@ describe('mcpRoutes', () => {
 
     it("whoami falls back to Sous's copy when Clerk can't be reached", async () => {
         getUser.mockRejectedValue(new Error('clerk down'));
+        getUserListWithoutCount.mockRejectedValue(new Error('clerk down'));
         prismaMock.user.findFirst.mockResolvedValue({
             aiEnabled: false,
             defaultHouseholdId: 2,
             email: 'cook@example.com',
-            households: [],
+            households: [
+                {
+                    id: 2,
+                    members: [
+                        { id: 'user_1', name: 'Cook' },
+                        { id: 'user_2', name: '' },
+                    ],
+                    name: 'Home',
+                },
+            ],
             name: 'Cook',
         } as never);
         const client = await connect(GOOD_TOKEN);
@@ -122,6 +150,16 @@ describe('mcpRoutes', () => {
             firstName: null,
             name: 'Cook',
             username: null,
+        });
+        expect(result.structuredContent).toMatchObject({
+            households: [
+                {
+                    members: [
+                        { isYou: true, name: 'Cook' },
+                        { isYou: false, name: null },
+                    ],
+                },
+            ],
         });
         await client.close();
     });

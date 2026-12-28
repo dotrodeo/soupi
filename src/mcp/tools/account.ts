@@ -30,6 +30,13 @@ export async function getAccount(userId: string) {
         clerkProfile(userId),
     ]);
     if (!user) throw new ToolError(NO_ACCOUNT);
+    // Sous's stored names are a copy taken when each member's app last synced, so they can be
+    // blank or stale; prefer the live Clerk names.
+    const others = [...new Set(user.households.flatMap((h) => h.members.map((m) => m.id)))].filter(
+        (id) => id !== userId,
+    );
+    const liveNames = await clerkNames(others);
+    if (profile?.name) liveNames.set(userId, profile.name);
     return {
         aiEnabled: user.aiEnabled,
         defaultHouseholdId: user.defaultHouseholdId,
@@ -39,7 +46,10 @@ export async function getAccount(userId: string) {
             id: h.id,
             isDefault: h.id === user.defaultHouseholdId,
             // Names only: other members' emails stay private.
-            members: h.members.map((m) => ({ isYou: m.id === userId, name: m.name || null })),
+            members: h.members.map((m) => ({
+                isYou: m.id === userId,
+                name: liveNames.get(m.id) || m.name || null,
+            })),
             name: h.name,
         })),
         name: profile?.name || user.name || null,
@@ -60,6 +70,22 @@ export function registerAccountTools(server: McpServer) {
         },
         (ctx) => run(() => getAccount(mcpUserId(ctx))),
     );
+}
+
+/** Live Clerk full names by user id (missing where Clerk has none or can't be reached). */
+async function clerkNames(ids: string[]) {
+    const names = new Map<string, string>();
+    if (ids.length === 0) return names;
+    try {
+        const { data } = await clerkClient.users.getUserListWithoutCount({
+            limit: 100,
+            userId: ids,
+        });
+        for (const u of data) if (u.fullName) names.set(u.id, u.fullName);
+    } catch (error) {
+        logger.warn({ err: error }, 'MCP whoami: Clerk member lookup failed');
+    }
+    return names;
 }
 
 /** The user's live Clerk profile (Sous's copy only updates when the app syncs), or null if Clerk can't be reached. */
