@@ -10,7 +10,7 @@ vi.mock('../../../utils/sse', () => ({
     ),
 }));
 
-const { addToList } = await import('../../../src/services/shopping-list');
+const { addToList, removeFromList } = await import('../../../src/services/shopping-list');
 
 describe('addToList()', () => {
     beforeEach(() => {
@@ -66,5 +66,27 @@ describe('addToList()', () => {
     it('skips the name lookup when only ids are given', async () => {
         await addToList(1, 2, { itemIds: [3] });
         expect(prismaMock.pantryItem.findMany).not.toHaveBeenCalled();
+    });
+});
+
+describe('removeFromList()', () => {
+    it('checks the pantry belongs to the household', async () => {
+        prismaMock.pantry.findUniqueOrThrow.mockRejectedValue(new Error('Not found'));
+
+        await expect(removeFromList(1, 99, [3])).rejects.toThrow('Not found');
+        expect(prismaMock.pantryItem.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('takes the items off in one write, leaving stock alone', async () => {
+        prismaMock.pantry.findUniqueOrThrow.mockResolvedValue({ id: 2 } as never);
+        prismaMock.pantryItem.updateMany.mockResolvedValue({ count: 2 });
+
+        expect(await removeFromList(1, 2, [3, 4])).toEqual({ removed: 2 });
+
+        expect(prismaMock.pantryItem.updateMany).toHaveBeenCalledTimes(1);
+        expect(prismaMock.pantryItem.updateMany).toHaveBeenCalledWith({
+            data: { isInShoppingList: false },
+            where: { deletedAt: null, id: { in: [3, 4] }, isInShoppingList: true, pantryId: 2 },
+        });
     });
 });

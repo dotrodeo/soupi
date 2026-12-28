@@ -59,3 +59,31 @@ export async function addToList(
         },
     );
 }
+
+/**
+ * Takes several items off the shopping list in one go ("clear checked"), leaving
+ * their stock alone. Safe to repeat: ids already off the list, deleted or not in
+ * this pantry are skipped, so a client can resend a batch it's unsure about. One
+ * live update is sent for the whole batch. Resolves to how many came off.
+ */
+export async function removeFromList(
+    householdId: number,
+    pantryId: number,
+    itemIds: number[],
+): Promise<{ removed: number }> {
+    return broadcast<{ removed: number }>(
+        householdId,
+        SSEMessageType.PANTRY_UPDATE,
+        'removeFromShoppingList',
+        async () => {
+            // Throws if the pantry isn't this household's.
+            await prisma.pantry.findUniqueOrThrow({ where: { householdId, id: pantryId } });
+
+            const { count } = await prisma.pantryItem.updateMany({
+                data: { isInShoppingList: false },
+                where: { deletedAt: null, id: { in: itemIds }, isInShoppingList: true, pantryId },
+            });
+            return { removed: count };
+        },
+    );
+}
