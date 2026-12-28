@@ -6,6 +6,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 
 import PackageJson from '../../package.json';
 import { registerAccountTools } from './tools/account';
+import { registerCreateTools } from './tools/create';
 import { registerPantryTools } from './tools/pantry';
 import { registerPantryEditTools } from './tools/pantry-edit';
 import { registerPlanTools } from './tools/plan';
@@ -31,5 +32,6 @@ export function createMcpServer(): McpServer {
     registerPantryEditTools(server);
     registerPlanEditTools(server);
     registerRecipeImportTools(server);
+    registerCreateTools(server);
     return server;
 }
