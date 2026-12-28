@@ -25,6 +25,7 @@ const { default: app } = await import('../../src/app');
 const { disarmAll } = await import('../../src/services/timer-scheduler');
 const { DEMO_AI_LIMIT } = await import('../../src/middleware/require-ai-access');
 const { deleteExpiredDemos } = await import('../../src/services/demo');
+const { DEFAULT_SWAP_GROUPS } = await import('../../utils/constants');
 const { DEMO_PANTRY, DEMO_RECIPES } = await import('../../src/services/demo-data');
 
 let server: Server;
@@ -112,6 +113,9 @@ describe('POST /demo', () => {
 
         const items = await prisma.pantryItem.count({ where: { pantry: { householdId } } });
         expect(items).toBe(DEMO_PANTRY.length);
+
+        const swaps = await call('GET', `/household/${householdId}/swap-groups`, token);
+        expect(swaps.json).toHaveLength(DEFAULT_SWAP_GROUPS.length);
     });
 
     it('lets the demo change its own data', async () => {
@@ -190,6 +194,7 @@ describe('deleteExpiredDemos()', () => {
             prisma.pantry.count({ where: { householdId } }),
             prisma.meal.count({ where: { householdId } }),
             prisma.plan.count({ where: { householdId } }),
+            prisma.swapGroup.count({ where: { householdId } }),
         ]) {
             expect(await count).toBe(0);
         }

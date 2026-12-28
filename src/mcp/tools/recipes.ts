@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import prisma from '../../../prisma';
 import { NotFoundError } from '../../middleware/errors';
+import { listSwapGroups } from '../../services/swap-group';
 import { householdId, mcpUserId, READ_ONLY, resolveHousehold, run } from '../context';
 import { availability, type IngredientMatch, matchIngredientsToPantry } from '../pantry-match';
 
@@ -15,7 +16,7 @@ export function registerRecipeTools(server: McpServer) {
             annotations: READ_ONLY,
             description:
                 'Search the household’s saved recipes by name, tag or ingredient. Each result says how many ' +
-                'required ingredients are in the pantry (have/need), so canMakeNow finds what can be cooked ' +
+                'required ingredients are in the pantry (have/need, counting the household’s own swaps), so canMakeNow finds what can be cooked ' +
                 'right now. Use get_recipe for ingredients and steps.',
             inputSchema: z.object({
                 canMakeNow: z
@@ -42,7 +43,7 @@ export function registerRecipeTools(server: McpServer) {
         (args, ctx) =>
             run(async () => {
                 const household = await resolveHousehold(mcpUserId(ctx), args.householdId);
-                const [recipes, { links, pantryItems }] = await Promise.all([
+                const [recipes, { groups, links, pantryItems }] = await Promise.all([
                     prisma.recipe.findMany({
                         include: {
                             ingredients: { orderBy: { id: 'asc' }, where: { deletedAt: null } },
@@ -68,7 +69,10 @@ export function registerRecipeTools(server: McpServer) {
                     )
                     .map((r) => {
                         const { have, need } = availability(
-                            matchIngredientsToPantry(r.ingredients, pantryItems, links),
+                            matchIngredientsToPantry(r.ingredients, pantryItems, links, {
+                                groups,
+                                noSwaps: r.noSwaps,
+                            }),
                         );
                         return {
                             canMakeNow: have === need,
@@ -99,7 +103,9 @@ export function registerRecipeTools(server: McpServer) {
             description:
                 'One recipe in full: ingredients (each with its pantry status), steps, notes, times, servings, ' +
                 'source and tags. Pantry status is in_stock, low, out_of_stock (a pantry item, not in stock), ' +
-                'always_have (never tracked), not_in_pantry (no matching item) or unparsed ("salt to taste").',
+                'always_have (never tracked), not_in_pantry (no matching item) or unparsed ("salt to taste"). useInstead names something the ' +
+                'household has and swaps for that ingredient (its swap groups); it counts as in the pantry, so ' +
+                'say which swap to use, and check it suits any allergies.',
             inputSchema: z.object({
                 householdId,
                 recipeId: z.number().int().positive().describe('A recipe id from search_recipes.'),
@@ -119,8 +125,11 @@ export function registerRecipeTools(server: McpServer) {
                 if (!recipe)
                     throw new NotFoundError(`No recipe ${args.recipeId} in ${household.name}.`);
 
-                const { links, pantryItems } = await pantryContext(household.id);
-                const matches = matchIngredientsToPantry(recipe.ingredients, pantryItems, links);
+                const { groups, links, pantryItems } = await pantryContext(household.id);
+                const matches = matchIngredientsToPantry(recipe.ingredients, pantryItems, links, {
+                    groups,
+                    noSwaps: recipe.noSwaps,
+                });
                 const { have, need } = availability(matches);
                 return {
                     cookTime: recipe.cookTime,
@@ -134,6 +143,13 @@ export function registerRecipeTools(server: McpServer) {
                             ? { id: m.pantryItem.id, name: m.pantryItem.name }
                             : null,
                         status: ingredientStatus(m),
+                        useInstead: m.swap
+                            ? {
+                                  low: m.swap.pantryItem?.isLow ?? false,
+                                  name: m.swap.name,
+                                  pantryItemId: m.swap.pantryItem?.id ?? null,
+                              }
+                            : null,
                     })),
                     instructions: Array.isArray(recipe.instructions) ? recipe.instructions : [],
                     lastMade: recipe.lastMade?.toISOString() ?? null,
@@ -160,13 +176,14 @@ function ingredientStatus(m: IngredientMatch): string {
     return m.unparsed ? 'unparsed' : 'not_in_pantry';
 }
 
-/** The pantry items and ingredient links a household's recipes are matched against. */
+/** The pantry items, ingredient links and swap groups a household's recipes are matched against. */
 async function pantryContext(householdId: number) {
-    const [pantryItems, links] = await Promise.all([
+    const [pantryItems, links, groups] = await Promise.all([
         prisma.pantryItem.findMany({
             where: { deletedAt: null, pantry: { deletedAt: null, householdId } },
         }),
         prisma.ingredientLink.findMany({ where: { householdId } }),
+        listSwapGroups(householdId),
     ]);
-    return { links, pantryItems };
+    return { groups, links, pantryItems };
 }

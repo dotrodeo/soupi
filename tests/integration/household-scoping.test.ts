@@ -121,6 +121,9 @@ async function seedHousehold(tag: string) {
     const link = await prisma.ingredientLink.create({
         data: { householdId: household.id, name: `synonym ${tag}`, pantryItemId: item.id },
     });
+    const swapGroup = await prisma.swapGroup.create({
+        data: { householdId: household.id, items: [`oil ${tag}`, 'lard'], name: `swaps ${tag}` },
+    });
     const plan = await prisma.plan.create({ data: { householdId: household.id } });
     const meal = await prisma.meal.create({
         data: {
@@ -167,6 +170,7 @@ async function seedHousehold(tag: string) {
         recipe,
         recipeTag,
         subscription,
+        swapGroup,
         timer,
         user,
     };
@@ -203,6 +207,7 @@ async function snapshotB() {
             include: { ingredients: true, planDays: { select: { id: true } }, tags: true },
             where: { householdId: id },
         }),
+        swapGroups: await prisma.swapGroup.findMany({ where: { householdId: id } }),
         tags: await prisma.recipeTag.findMany({ where: { householdId: id } }),
         user: await prisma.user.findUnique({ where: { id: B.user.id } }),
     });
@@ -263,6 +268,10 @@ describe("routes with household B in the path are refused to A's member (403)", 
             ['GET', `/household/${h}/ingredient-links`],
             ['PUT', `/household/${h}/ingredient-links`, { name: 'x', pantryItemId: B.item.id }],
             ['DELETE', `/household/${h}/ingredient-links/${B.link.id}`],
+            ['GET', `/household/${h}/swap-groups`],
+            ['POST', `/household/${h}/swap-groups`, { items: ['x', 'y'], name: 'x' }],
+            ['DELETE', `/household/${h}/swap-groups/${B.swapGroup.id}`],
+            ['PUT', `/household/${h}/recipes/${B.recipe.id}/swaps`, { allowed: false, name: 'x' }],
             ['GET', `/household/${h}/meals`],
             ['POST', `/household/${h}/meals`, { items: [], name: 'x' }],
             ['DELETE', `/household/${h}/meals/${B.meal.id}`],
@@ -576,6 +585,27 @@ describe("B's ids under A's own household are refused, and B is unchanged", () =
                 path: `/household/${h}/ingredient-links/${B.link.id}`,
                 status: 404,
             },
+            // swap groups
+            {
+                body: { id: B.swapGroup.id, items: ['x', 'y'], name: 'x' },
+                method: 'POST',
+                name: "edit B's swap group",
+                path: `/household/${h}/swap-groups`,
+                status: 404,
+            },
+            {
+                method: 'DELETE',
+                name: "delete B's swap group",
+                path: `/household/${h}/swap-groups/${B.swapGroup.id}`,
+                status: 404,
+            },
+            {
+                body: { allowed: false, name: 'x' },
+                method: 'PUT',
+                name: "turn swaps off in B's recipe",
+                path: `/household/${h}/recipes/${B.recipe.id}/swaps`,
+                status: 404,
+            },
             // household
             {
                 body: { joinToken: 'WRONG-0000' },
@@ -742,6 +772,7 @@ describe("lists never include B's data", () => {
             `/household/${h}/plan`,
             `/household/${h}/meals`,
             `/household/${h}/ingredient-links`,
+            `/household/${h}/swap-groups`,
             `/timers?subscriptionId=${B.subscription.id}`,
             `/user`,
         ]) {
@@ -796,10 +827,29 @@ describe('controls: the same requests on A’s own ids work', () => {
                 pantryItemId: null,
             }),
             await call('DELETE', `/household/${h}/ingredient-links/${A.link.id}`),
+            await call('POST', `/household/${h}/swap-groups`, {
+                id: A.swapGroup.id,
+                items: ['Peanut  Oil', 'canola oil', 'peanut oil'],
+                name: 'oils',
+            }),
+            await call('PUT', `/household/${h}/recipes/${A.recipe.id}/swaps`, {
+                allowed: false,
+                name: ' Item A ',
+            }),
         ].map((r) => r.status);
         expect(results).toEqual([
             200, 200, 200, 200, 200, 200, 204, 204, 204, 204, 204, 204, 204, 204, 204, 200, 204,
+            200, 200,
         ]);
+        expect((await call('GET', `/household/${h}/swap-groups`)).json).toMatchObject([
+            { items: ['peanut oil', 'canola oil'], name: 'oils' },
+        ]);
+        expect((await call('GET', `/household/${h}/recipes/${A.recipe.id}`)).json).toMatchObject({
+            noSwaps: ['item a'],
+        });
+        expect((await call('DELETE', `/household/${h}/swap-groups/${A.swapGroup.id}`)).status).toBe(
+            204,
+        );
         expect(
             (
                 await call('POST', `/household/${h}/pantry/${p}/shopping-list`, {

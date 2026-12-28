@@ -2,7 +2,7 @@ import { User as ClerkUser } from '@clerk/express';
 import { User } from '@prisma/client';
 
 import prisma from '../../prisma';
-import { DEFAULT_CATEGORIES, SSEMessageType } from '../../utils/constants';
+import { DEFAULT_CATEGORIES, DEFAULT_SWAP_GROUPS, SSEMessageType } from '../../utils/constants';
 import { generateUniqueJoinCode } from '../../utils/joinCode';
 import { broadcast } from '../../utils/sse';
 
@@ -35,6 +35,7 @@ export async function createUser(user: ClerkUser): Promise<User> {
                                 },
                             },
                         },
+                        swapGroups: { create: DEFAULT_SWAP_GROUPS },
                     },
                 },
                 id: user.id,

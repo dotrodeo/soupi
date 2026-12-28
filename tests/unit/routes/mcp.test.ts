@@ -195,6 +195,7 @@ describe('read tools', () => {
         })),
         lastMade: null,
         name,
+        noSwaps: [],
         rating: 0,
         tags: [{ id: 1, name: 'dinner' }],
         timesMade: 0,
@@ -208,6 +209,7 @@ describe('read tools', () => {
         ] as never);
         prismaMock.pantryItem.findMany.mockResolvedValue(pantry as never);
         prismaMock.ingredientLink.findMany.mockResolvedValue([]);
+        prismaMock.swapGroup.findMany.mockResolvedValue([]);
 
         const result = await call('search_recipes');
         expect(prismaMock.recipe.findMany).toHaveBeenCalledWith(
@@ -273,6 +275,7 @@ describe('read tools', () => {
         } as never);
         prismaMock.pantryItem.findMany.mockResolvedValue(pantry as never);
         prismaMock.ingredientLink.findMany.mockResolvedValue([]);
+        prismaMock.swapGroup.findMany.mockResolvedValue([]);
 
         const result = await call('get_recipe', { recipeId: 1 });
         expect(prismaMock.recipe.findFirst).toHaveBeenCalledWith(
@@ -288,6 +291,36 @@ describe('read tools', () => {
             'not_in_pantry',
         ]);
         expect(body.instructions).toEqual(['Cook.']);
+    });
+
+    it('get_recipe says what to use instead of a missing ingredient', async () => {
+        prismaMock.user.findFirst.mockResolvedValue(member as never);
+        prismaMock.recipe.findFirst.mockResolvedValue({
+            ...recipe(1, 'Fried rice', ['vegetable oil']),
+            instructions: ['Cook.'],
+        } as never);
+        prismaMock.pantryItem.findMany.mockResolvedValue([
+            { id: 5, isInStock: true, isLow: false, name: 'peanut oil' },
+        ] as never);
+        prismaMock.ingredientLink.findMany.mockResolvedValue([]);
+        prismaMock.swapGroup.findMany.mockResolvedValue([
+            { id: 1, items: ['vegetable oil', 'peanut oil'], name: 'oils' },
+        ] as never);
+
+        const result = await call('get_recipe', { recipeId: 1 });
+        expect(prismaMock.swapGroup.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { householdId: 2 } }),
+        );
+        expect(result.structuredContent).toMatchObject({
+            have: 1,
+            ingredients: [
+                {
+                    status: 'not_in_pantry',
+                    useInstead: { low: false, name: 'peanut oil', pantryItemId: 5 },
+                },
+            ],
+            need: 1,
+        });
     });
 
     it("get_recipe says when there's no such recipe", async () => {

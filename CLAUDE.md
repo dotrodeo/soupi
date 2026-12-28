@@ -90,6 +90,12 @@ line into amount, unit and item.
   port of sous-web's client-side matcher (`lib/ingredientMatch.ts` + `recipeHelper.ts`):
   change both together. Tests: a real MCP client against
   the routes with a fake Clerk client (`tests/unit/routes/mcp.test.ts`).
+- Swap groups (`services/swap-group.ts`, `/swap-groups`): ingredients a household uses
+  in place of each other, as normalized names in order of preference. When a recipe's
+  ingredient isn't in stock, the matcher uses another of its group that is
+  (`swap`), and the recipe counts as ready. Names compare exactly, not word by word.
+  `Recipe.noSwaps` lists ingredients a recipe turned swaps off for
+  (`PUT /recipes/:id/swaps`). New households start with `DEFAULT_SWAP_GROUPS`.
 - Ingredients have an `optional` flag. Recipe saves take each ingredient as a plain
   line or `{ sentence, optional }`; a plain line is optional when it says
   "optional" (`toIngredientRow()` in `services/recipe.ts`).
