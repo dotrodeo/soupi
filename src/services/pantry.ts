@@ -1,4 +1,4 @@
-import { Pantry, PantryItem } from '@prisma/client';
+import { ItemCategory, Pantry, PantryItem } from '@prisma/client';
 
 import prisma from '../../prisma';
 import { SSEMessageType } from '../../utils/constants';
@@ -9,6 +9,8 @@ type PantryItemInput = Partial<Omit<PantryItem, 'createdAt' | 'deletedAt' | 'upd
     name: string;
     pantryId: number;
 };
+
+type PantryItemWithCategory = PantryItem & { category: ItemCategory | null };
 
 /** Soft-deletes a pantry item and takes it off the shopping list. Resolves to
  *  false when the item isn't a live item in this household's pantry. */
@@ -75,8 +77,8 @@ export async function getPantryItem(
 export async function upsertPantryItem(
     householdId: number,
     item: PantryItemInput,
-): Promise<PantryItem> {
-    return await broadcast<PantryItem>(
+): Promise<PantryItemWithCategory> {
+    return await broadcast<PantryItemWithCategory>(
         householdId,
         SSEMessageType.PANTRY_UPDATE,
         'upsertPantryItem',

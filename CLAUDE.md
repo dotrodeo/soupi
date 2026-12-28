@@ -84,9 +84,13 @@ line into amount, unit and item.
   since every MCP call comes from the assistant's IPs), create_meal and save_recipe
   (the assistant's own ideas; there is no MCP meal-ideas tool, the assistant is the AI),
   merge_pantry_items and delete_pantry_item (ids only, since duplicates share a name),
-  save_swap_group and set_recipe_swap (with get_swap_groups to read them),
+  update_recipe and delete_recipe, update_meal and delete_meal (with get_meals; upserts
+  replace whole ingredient, step and item lists), set_ingredient_match (with
+  get_ingredient_matches; ingredient links by name),
+  save_swap_group, delete_swap_group and set_recipe_swap (with get_swap_groups to read them),
   create_tag, rename_tag, delete_tag and update_recipe_tags (with get_tags to read them;
   `services/recipe-tag.ts`, which matches names ignoring case like sous-web's `lib/tags.ts`).
+  Left out on purpose: joining a household, category management, timers, push, theme.
   Recipes don't store pantry item ids; meals and ingredient links do, and deleting is
   soft, so a merge (`services/pantry-merge.ts`) repoints both to the kept item, and a
   plain delete refuses while either uses the item unless told otherwise. "What's missing" uses `src/mcp/pantry-match.ts`, a

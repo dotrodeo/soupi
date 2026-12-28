@@ -19,7 +19,8 @@ export function registerPantryTools(server: McpServer) {
             description:
                 'The household’s pantry items with category, quantity, stock status (in_stock, low, ' +
                 'out_of_stock), expiry date and whether each is on the shopping list. Filter to see only ' +
-                `what's in stock, running low, out of stock, or expiring within ${EXPIRING_DAYS} days.`,
+                `what's in stock, running low, out of stock, or expiring within ${EXPIRING_DAYS} days. ` +
+                'categories lists every category an item can be put in.',
             inputSchema: z.object({
                 filter: z
                     .enum(['all', 'in_stock', 'low', 'out_of_stock', 'expiring'])
@@ -46,7 +47,19 @@ export function registerPantryTools(server: McpServer) {
                     ...where,
                     ...(query ? { name: { contains: query, mode: 'insensitive' } } : {}),
                 });
-                return { count: items.length, household, items: items.map(itemSummary) };
+                const categories = await prisma.itemCategory.findMany({
+                    orderBy: { sortOrder: 'asc' },
+                    where: {
+                        deletedAt: null,
+                        pantry: { deletedAt: null, householdId: household.id },
+                    },
+                });
+                return {
+                    categories: categories.map((c) => c.name),
+                    count: items.length,
+                    household,
+                    items: items.map(itemSummary),
+                };
             }),
     );
 

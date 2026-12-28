@@ -66,14 +66,19 @@ export function registerPlanTools(server: McpServer) {
                                 (!args.to || day.date <= args.to)),
                     )
                     .filter((day) => day.recipes.length || day.meals.length);
+                // Each keeps its day's id, which remove_from_meal_plan needs.
                 const anyTime = days.filter((d) => d.date == null);
                 const dated = days
                     .filter((d) => d.date != null)
                     .sort((a, b) => a.date!.localeCompare(b.date!));
                 return {
                     anyTime: {
-                        meals: anyTime.flatMap((d) => d.meals),
-                        recipes: anyTime.flatMap((d) => d.recipes),
+                        meals: anyTime.flatMap(({ meals, planDayId }) =>
+                            meals.map((m) => ({ ...m, planDayId })),
+                        ),
+                        recipes: anyTime.flatMap(({ planDayId, recipes }) =>
+                            recipes.map((r) => ({ ...r, planDayId })),
+                        ),
                     },
                     days: dated,
                     household,
