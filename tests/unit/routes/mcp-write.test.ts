@@ -27,10 +27,11 @@ vi.mock('../../../src/services/plan', () => ({
     removeMealFromPlanDay: vi.fn(),
     removeRecipeFromPlanDay: vi.fn(),
 }));
-vi.mock('../../../src/services/meal', () => ({ completeMeal: vi.fn() }));
+vi.mock('../../../src/services/meal', () => ({ completeMeal: vi.fn(), upsertMeal: vi.fn() }));
 vi.mock('../../../src/services/recipe', () => ({
     completeRecipe: vi.fn(),
     createRecipeFromUrl: vi.fn(),
+    upsertRecipe: vi.fn(),
 }));
 vi.mock('../../../src/middleware/require-ai-access', () => ({
     hasAiAccess: vi.fn(async () => false),
@@ -229,5 +230,72 @@ describe('import_recipe', () => {
         for (let i = 0; i < 10; i++) takeImportSlot('user_limit', now);
         expect(() => takeImportSlot('user_limit', now)).toThrow(/Too many/);
         expect(() => takeImportSlot('user_limit', now + 16 * 60 * 1000)).not.toThrow();
+    });
+});
+
+describe('create_meal', () => {
+    it('saves a meal of pantry items in the household', async () => {
+        vi.mocked(meal.upsertMeal).mockResolvedValue({
+            id: 21,
+            items: [{ optional: false, pantryItem: { name: 'rice' }, pantryItemId: 3 }],
+            name: 'Fried rice',
+        } as never);
+        const result = await call('create_meal', {
+            items: [{ pantryItemId: 3 }, { optional: true, pantryItemId: 4 }],
+            name: 'Fried rice',
+        });
+        expect(meal.upsertMeal).toHaveBeenCalledWith(2, {
+            items: [{ pantryItemId: 3 }, { optional: true, pantryItemId: 4 }],
+            name: 'Fried rice',
+        });
+        expect(result.structuredContent).toMatchObject({
+            meal: { id: 21, items: [{ name: 'rice' }] },
+        });
+    });
+
+    it("passes on the service's refusal of another household's items", async () => {
+        const { NotFoundError } = await import('../../../src/middleware/errors');
+        vi.mocked(meal.upsertMeal).mockRejectedValue(new NotFoundError('Pantry item not found'));
+        const result = await call('create_meal', { items: [{ pantryItemId: 99 }], name: 'x' });
+        expect(result.isError).toBe(true);
+    });
+
+    it('needs at least one item', async () => {
+        const result = await call('create_meal', { items: [], name: 'Nothing' });
+        expect(result.isError).toBe(true);
+        expect(meal.upsertMeal).not.toHaveBeenCalled();
+    });
+});
+
+describe('save_recipe', () => {
+    it('creates a new recipe in the household, never editing one', async () => {
+        vi.mocked(recipe.upsertRecipe).mockResolvedValue({
+            id: 31,
+            ingredients: [{}, {}],
+            name: 'Lemon pasta',
+            tags: [{ name: 'dinner' }],
+        } as never);
+        const result = await call('save_recipe', {
+            ingredients: [{ line: '8 oz spaghetti' }, { line: 'parsley', optional: true }],
+            instructions: ['Boil pasta.', 'Toss with lemon.'],
+            name: 'Lemon pasta',
+            tags: ['Dinner'],
+        });
+        expect(recipe.upsertRecipe).toHaveBeenCalledWith(2, {
+            cookTime: null,
+            ingredients: [
+                { optional: undefined, sentence: '8 oz spaghetti' },
+                { optional: true, sentence: 'parsley' },
+            ],
+            instructions: ['Boil pasta.', 'Toss with lemon.'],
+            name: 'Lemon pasta',
+            notes: null,
+            prepTime: null,
+            servings: null,
+            source: null,
+            tags: [{ name: 'dinner' }],
+        });
+        expect(vi.mocked(recipe.upsertRecipe).mock.calls[0][1]).not.toHaveProperty('id');
+        expect(result.structuredContent).toMatchObject({ recipe: { id: 31, ingredientCount: 2 } });
     });
 });

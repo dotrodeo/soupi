@@ -81,7 +81,8 @@ line into amount, unit and item.
   (so SSE still fires): update_pantry_item, add_to_shopping_list,
   check_off_shopping_list, add_to_meal_plan (plan days at noon UTC, like sous-web),
   remove_from_meal_plan, mark_made, import_recipe (rate limited per user in memory,
-  since every MCP call comes from the assistant's IPs). "What's missing" uses `src/mcp/pantry-match.ts`, a
+  since every MCP call comes from the assistant's IPs), create_meal and save_recipe
+  (the assistant's own ideas; there is no MCP meal-ideas tool, the assistant is the AI). "What's missing" uses `src/mcp/pantry-match.ts`, a
   port of sous-web's client-side matcher (`lib/ingredientMatch.ts` + `recipeHelper.ts`):
   change both together. Tests: a real MCP client against
   the routes with a fake Clerk client (`tests/unit/routes/mcp.test.ts`).
