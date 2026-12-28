@@ -14,6 +14,7 @@ import { registerPlanTools } from './tools/plan';
 import { registerPlanEditTools } from './tools/plan-edit';
 import { registerRecipeImportTools } from './tools/recipe-import';
 import { registerRecipeTools } from './tools/recipes';
+import { registerSwapTools } from './tools/swaps';
 
 const INSTRUCTIONS =
     'Sous is a shared household cooking app: saved recipes, a meal plan, a pantry and a shopping list. ' +
@@ -35,5 +36,6 @@ export function createMcpServer(): McpServer {
     registerPlanEditTools(server);
     registerRecipeImportTools(server);
     registerCreateTools(server);
+    registerSwapTools(server);
     return server;
 }

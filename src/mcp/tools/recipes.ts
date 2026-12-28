@@ -7,7 +7,12 @@ import prisma from '../../../prisma';
 import { NotFoundError } from '../../middleware/errors';
 import { listSwapGroups } from '../../services/swap-group';
 import { householdId, mcpUserId, READ_ONLY, resolveHousehold, run } from '../context';
-import { availability, type IngredientMatch, matchIngredientsToPantry } from '../pantry-match';
+import {
+    availability,
+    ingredientKey,
+    type IngredientMatch,
+    matchIngredientsToPantry,
+} from '../pantry-match';
 
 export function registerRecipeTools(server: McpServer) {
     server.registerTool(
@@ -105,7 +110,8 @@ export function registerRecipeTools(server: McpServer) {
                 'source and tags. Pantry status is in_stock, low, out_of_stock (a pantry item, not in stock), ' +
                 'always_have (never tracked), not_in_pantry (no matching item) or unparsed ("salt to taste"). useInstead names something the ' +
                 'household has and swaps for that ingredient (its swap groups); it counts as in the pantry, so ' +
-                'say which swap to use, and check it suits any allergies.',
+                'say which swap to use, and check it suits any allergies. swapsOff means this recipe doesn’t allow ' +
+                'swaps for that ingredient (set_recipe_swap).',
             inputSchema: z.object({
                 householdId,
                 recipeId: z.number().int().positive().describe('A recipe id from search_recipes.'),
@@ -143,6 +149,7 @@ export function registerRecipeTools(server: McpServer) {
                             ? { id: m.pantryItem.id, name: m.pantryItem.name }
                             : null,
                         status: ingredientStatus(m),
+                        swapsOff: recipe.noSwaps.includes(ingredientKey(m.ingredient)),
                         useInstead: m.swap
                             ? {
                                   low: m.swap.pantryItem?.isLow ?? false,

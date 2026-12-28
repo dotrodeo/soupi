@@ -323,6 +323,27 @@ describe('read tools', () => {
         });
     });
 
+    it('get_recipe marks ingredients the recipe turned swaps off for', async () => {
+        prismaMock.user.findFirst.mockResolvedValue(member as never);
+        prismaMock.recipe.findFirst.mockResolvedValue({
+            ...recipe(1, 'Cake', ['Vegetable Oil', 'flour']),
+            instructions: [],
+            noSwaps: ['vegetable oil'],
+        } as never);
+        prismaMock.pantryItem.findMany.mockResolvedValue([
+            { id: 5, isInStock: true, isLow: false, name: 'peanut oil' },
+        ] as never);
+        prismaMock.ingredientLink.findMany.mockResolvedValue([]);
+        prismaMock.swapGroup.findMany.mockResolvedValue([
+            { id: 1, items: ['vegetable oil', 'peanut oil'], name: 'oils' },
+        ] as never);
+
+        const result = await call('get_recipe', { recipeId: 1 });
+        expect(result.structuredContent).toMatchObject({
+            ingredients: [{ swapsOff: true, useInstead: null }, { swapsOff: false }],
+        });
+    });
+
     it("get_recipe says when there's no such recipe", async () => {
         prismaMock.user.findFirst.mockResolvedValue(member as never);
         prismaMock.recipe.findFirst.mockResolvedValue(null);

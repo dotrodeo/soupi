@@ -118,8 +118,8 @@ The tools (`src/mcp/tools/`) can look up who you are and your households, search
 recipes (including what you can make right now), read a recipe with what's missing,
 read the pantry, shopping list and meal plan, and change them: update pantry items,
 merge duplicates or delete them, add to and check off the shopping list, plan recipes
-and meals, mark them made, import a recipe from a URL, and save its own meal and
-recipe ideas.
+and meals, mark them made, import a recipe from a URL, save its own meal and recipe
+ideas, and see and edit swap groups or turn a swap off for one recipe.
 
 ## Self-hosting
 
