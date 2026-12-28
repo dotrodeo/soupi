@@ -8,6 +8,7 @@ import PackageJson from '../../package.json';
 import { registerAccountTools } from './tools/account';
 import { registerCreateTools } from './tools/create';
 import { registerPantryTools } from './tools/pantry';
+import { registerPantryCleanupTools } from './tools/pantry-cleanup';
 import { registerPantryEditTools } from './tools/pantry-edit';
 import { registerPlanTools } from './tools/plan';
 import { registerPlanEditTools } from './tools/plan-edit';
@@ -30,6 +31,7 @@ export function createMcpServer(): McpServer {
     registerPantryTools(server);
     registerPlanTools(server);
     registerPantryEditTools(server);
+    registerPantryCleanupTools(server);
     registerPlanEditTools(server);
     registerRecipeImportTools(server);
     registerCreateTools(server);

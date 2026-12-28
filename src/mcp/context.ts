@@ -16,6 +16,14 @@ export const householdId = z
     .optional()
     .describe('A household id from whoami. Defaults to the user’s default household.');
 
+/** Annotations for tools that delete data: clients ask the user before running them. */
+export const DESTRUCTIVE = {
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: false,
+    readOnlyHint: false,
+} as const;
+
 /** Annotations for tools that only read. */
 export const READ_ONLY = {
     idempotentHint: true,

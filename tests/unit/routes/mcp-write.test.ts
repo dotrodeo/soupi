@@ -6,6 +6,7 @@ import { useMcpServer } from '../mcp/harness';
 // The MCP write tools: they call the same services as the HTTP routes (mocked here),
 // always with the caller's household, and only for ids of that household.
 vi.mock('../../../src/services/pantry', () => ({
+    deletePantryItem: vi.fn(async () => true),
     getDefaultPantry: vi.fn(async () => ({ id: 30 })),
     upsertPantryItem: vi.fn(async (_h: number, item: object) => ({
         id: 1,
@@ -15,6 +16,10 @@ vi.mock('../../../src/services/pantry', () => ({
         quantity: null,
         ...item,
     })),
+}));
+vi.mock('../../../src/services/pantry-merge', () => ({
+    mergePantryItems: vi.fn(),
+    pantryItemUses: vi.fn(async () => ({ ingredientLinks: [], meals: [] })),
 }));
 vi.mock('../../../src/services/shopping-list', () => ({
     addToList: vi.fn(async () => ({ added: 2 })),
@@ -38,13 +43,14 @@ vi.mock('../../../src/middleware/require-ai-access', () => ({
 }));
 
 const pantry = await import('../../../src/services/pantry');
+const pantryMerge = await import('../../../src/services/pantry-merge');
 const shopping = await import('../../../src/services/shopping-list');
 const plan = await import('../../../src/services/plan');
 const meal = await import('../../../src/services/meal');
 const recipe = await import('../../../src/services/recipe');
 const { takeImportSlot } = await import('../../../src/mcp/tools/recipe-import');
 
-const { call } = useMcpServer();
+const { call, connect } = useMcpServer();
 
 const member = { defaultHouseholdId: 2, households: [{ id: 2, name: 'Home' }] };
 
@@ -108,6 +114,75 @@ describe('update_pantry_item', () => {
         });
         expect(result.isError).toBe(true);
         expect(pantry.upsertPantryItem).not.toHaveBeenCalled();
+    });
+});
+
+describe('pantry cleanup', () => {
+    const leeks = { expiresAt: null, id: 7, isInStock: true, name: 'leeks', pantryId: 30 };
+
+    it('marks both tools destructive, so clients ask first', async () => {
+        const client = await connect();
+        const { tools } = await client.listTools();
+        await client.close();
+        expect(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name)).toEqual(
+            expect.arrayContaining(['merge_pantry_items', 'delete_pantry_item']),
+        );
+    });
+
+    it('deletes an unused item of the household', async () => {
+        prismaMock.pantryItem.findFirst.mockResolvedValue(leeks as never);
+        const result = await call('delete_pantry_item', { itemId: 7 });
+        expect(prismaMock.pantryItem.findFirst).toHaveBeenCalledWith({
+            where: { deletedAt: null, id: 7, pantry: { deletedAt: null, householdId: 2 } },
+        });
+        expect(pantry.deletePantryItem).toHaveBeenCalledWith(2, 30, 7);
+        expect(result.structuredContent).toMatchObject({ deleted: { id: 7, name: 'leeks' } });
+    });
+
+    it('refuses to delete an item in use unless told to', async () => {
+        prismaMock.pantryItem.findFirst.mockResolvedValue(leeks as never);
+        vi.mocked(pantryMerge.pantryItemUses).mockResolvedValue({
+            ingredientLinks: ['baby leeks'],
+            meals: ['Soup'],
+        });
+        const refused = await call('delete_pantry_item', { itemId: 7 });
+        expect(refused.isError).toBe(true);
+        expect(JSON.stringify(refused.content)).toMatch(/Soup.*baby leeks.*merge_pantry_items/);
+        expect(pantry.deletePantryItem).not.toHaveBeenCalled();
+
+        const result = await call('delete_pantry_item', { deleteEvenIfUsed: true, itemId: 7 });
+        expect(pantry.deletePantryItem).toHaveBeenCalledTimes(1);
+        expect(result.structuredContent).toMatchObject({ wasUsedBy: { meals: ['Soup'] } });
+    });
+
+    it('refuses an id that is not in the household', async () => {
+        prismaMock.pantryItem.findFirst.mockResolvedValue(null);
+        const result = await call('delete_pantry_item', { deleteEvenIfUsed: true, itemId: 99 });
+        expect(result.isError).toBe(true);
+        expect(pantry.deletePantryItem).not.toHaveBeenCalled();
+    });
+
+    it('merges in the household and reports what moved', async () => {
+        vi.mocked(pantryMerge.mergePantryItems).mockResolvedValue({
+            ingredientLinks: ['baby leeks'],
+            item: leeks,
+            meals: ['Soup'],
+            merged: [{ ...leeks, id: 8, quantity: '2' }],
+        } as never);
+        const result = await call('merge_pantry_items', { keepItemId: 7, mergeItemIds: [8] });
+        expect(pantryMerge.mergePantryItems).toHaveBeenCalledWith(2, 7, [8]);
+        expect(result.structuredContent).toMatchObject({
+            item: { id: 7 },
+            merged: [{ id: 8, quantity: '2' }],
+            movedIngredientLinks: ['baby leeks'],
+            updatedMeals: ['Soup'],
+        });
+    });
+
+    it('refuses to merge an item into itself', async () => {
+        const result = await call('merge_pantry_items', { keepItemId: 7, mergeItemIds: [7, 8] });
+        expect(result.isError).toBe(true);
+        expect(pantryMerge.mergePantryItems).not.toHaveBeenCalled();
     });
 });
 
