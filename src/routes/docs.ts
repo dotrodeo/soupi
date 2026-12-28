@@ -22,6 +22,7 @@ import {
     JoinHouseholdSchema,
     MealIdeasRequestSchema,
     PushSubscriptionSchema,
+    RemoveFromShoppingListSchema,
     UpdateSortOrderSchema,
     UpdateUserSchema,
     UpsertCategorySchema,
@@ -550,6 +551,23 @@ registry.registerPath({
     },
     security: secured,
     summary: 'Add several items to the shopping list',
+    tags: ['Shopping List'],
+});
+
+registry.registerPath({
+    method: 'post',
+    path: '/household/{householdId}/pantry/{pantryId}/shopping-list/remove',
+    request: {
+        body: { content: { 'application/json': { schema: RemoveFromShoppingListSchema } } },
+        params: pantryParams,
+    },
+    responses: {
+        200: { description: '{ removed }: items that came off the list (others are skipped)' },
+        400: { description: 'Invalid body, or nothing to remove' },
+        403: { description: 'Access denied' },
+    },
+    security: secured,
+    summary: 'Take several items off the shopping list',
     tags: ['Shopping List'],
 });
 

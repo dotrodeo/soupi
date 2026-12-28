@@ -62,6 +62,11 @@ export const AddToShoppingListSchema = z
         message: 'Nothing to add',
     });
 
+/** Items to take off the shopping list at once ("clear checked"). */
+export const RemoveFromShoppingListSchema = z.object({
+    itemIds: z.array(z.number().int().positive()).min(1).max(200),
+});
+
 /** How an ingredient matches the pantry: a pantry item, null for "always have,
  *  don't track", or `noMatch` for "not in my pantry" (no item, never auto-matched).
  *  `name` is the ingredient's name (normalized by the server). */
