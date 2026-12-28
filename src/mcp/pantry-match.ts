@@ -54,6 +54,11 @@ export function bestPantryMatch<T>(
     return best;
 }
 
+/** An ingredient's name for matching: its parsed item, else the whole line. */
+export function ingredientKey(ingredient: Ingredient): string {
+    return normalizeIngredientName(ingredient.item ?? ingredient.sentence);
+}
+
 /** Match each recipe ingredient to a pantry item: by the household's links, then by name.
  *  One that's not in stock is then swapped for another of its swap groups, if any is,
  *  unless the recipe turned that off (`noSwaps`). */
@@ -158,11 +163,6 @@ function findSwap(
 /** A name's comparable form: lowercase, no accents. */
 function fold(s: string): string {
     return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-}
-
-/** An ingredient's name for matching: its parsed item, else the whole line. */
-function ingredientKey(ingredient: Ingredient): string {
-    return normalizeIngredientName(ingredient.item ?? ingredient.sentence);
 }
 
 function matchByName(
