@@ -117,8 +117,8 @@ resource metadata clients look for at `/.well-known/oauth-protected-resource/mcp
 The tools (`src/mcp/tools/`) can look up who you are and your households, search
 recipes (including what you can make right now), read a recipe with what's missing,
 read the pantry, shopping list and meal plan, and change them: update pantry items,
-add to and check off the shopping list, plan recipes and meals, mark them made, and
-import a recipe from a URL.
+add to and check off the shopping list, plan recipes and meals, mark them made,
+import a recipe from a URL, and save its own meal and recipe ideas.
 
 ## Self-hosting
 
