@@ -110,10 +110,11 @@ export async function createRecipeFromUrl(
     return upsertRecipe(householdId, recipe);
 }
 
+/** Soft-deletes a recipe and takes it off the plan, which would otherwise keep showing it. */
 export async function deleteRecipe(householdId: number, id: number): Promise<void> {
     await broadcast<void>(householdId, SSEMessageType.RECIPE_DELETE, 'deleteRecipe', async () => {
         await prisma.recipe.update({
-            data: { deletedAt: new Date() },
+            data: { deletedAt: new Date(), planDays: { set: [] } },
             where: { householdId, id },
         });
     });

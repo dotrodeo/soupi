@@ -9,8 +9,14 @@ import prisma from '../../../prisma';
 import { NotFoundError } from '../../middleware/errors';
 import { SetRecipeSwapSchema, UpsertSwapGroupSchema } from '../../schemas';
 import { normalizeIngredientName } from '../../services/ingredient-link';
-import { listSwapGroups, setRecipeSwap, upsertSwapGroup } from '../../services/swap-group';
 import {
+    deleteSwapGroup,
+    listSwapGroups,
+    setRecipeSwap,
+    upsertSwapGroup,
+} from '../../services/swap-group';
+import {
+    DESTRUCTIVE,
     householdId,
     mcpUserId,
     READ_ONLY,
@@ -90,6 +96,33 @@ export function registerSwapTools(server: McpServer) {
                     throw new ToolError('A new group needs a name and ingredients.');
                 const group = await upsertSwapGroup(household.id, { id: groupId, items, name });
                 return { created: !existing, group: summary(group), household };
+            }),
+    );
+
+    server.registerTool(
+        'delete_swap_group',
+        {
+            annotations: DESTRUCTIVE,
+            description:
+                'Delete a swap group: its ingredients no longer stand in for each other in any recipe. To ' +
+                'drop one ingredient, edit the group with save_swap_group; to turn swaps off in one recipe, ' +
+                'use set_recipe_swap. There is no undo, so confirm with the user first.',
+            inputSchema: z.object({
+                groupId: z.number().int().positive().describe('An id from get_swap_groups.'),
+                householdId,
+            }),
+            title: 'Delete swap group',
+        },
+        (args, ctx) =>
+            run(async () => {
+                const household = await resolveHousehold(mcpUserId(ctx), args.householdId);
+                const group = (await listSwapGroups(household.id)).find(
+                    (g) => g.id === args.groupId,
+                );
+                if (!group)
+                    throw new NotFoundError(`No swap group ${args.groupId} in ${household.name}.`);
+                await deleteSwapGroup(household.id, group.id);
+                return { deleted: summary(group), household };
             }),
     );
 

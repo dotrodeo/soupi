@@ -249,7 +249,9 @@ describe('read tools', () => {
         prismaMock.pantryItem.findMany.mockResolvedValue([
             { category: null, expiresAt: null, id: 1, isInStock: true, isLow: true, name: 'milk' },
         ] as never);
+        prismaMock.itemCategory.findMany.mockResolvedValue([{ name: 'Dairy' }] as never);
         const result = await call('get_pantry', { filter: 'low', query: 'mil' });
+        expect(result.structuredContent).toMatchObject({ categories: ['Dairy'] });
         expect(prismaMock.pantryItem.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
                 where: {
@@ -404,7 +406,10 @@ describe('read tools', () => {
         } as never);
         const result = await call('get_meal_plan', { from: '2026-12-18' });
         expect(result.structuredContent).toMatchObject({
-            anyTime: { meals: [], recipes: [{ id: 7, name: 'Tacos' }] },
+            anyTime: {
+                meals: [],
+                recipes: [{ id: 7, name: 'Tacos', planDayId: expect.any(Number) }],
+            },
             days: [
                 { date: '2026-12-18', recipes: [{ name: 'Pasta' }] },
                 { date: '2026-12-20', recipes: [{ name: 'Soup' }] },

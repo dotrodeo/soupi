@@ -21,6 +21,20 @@ const itemRef = {
         .describe('The item’s name, when you don’t have its id. Matched without regard to case.'),
 };
 
+/** The id of a pantry's category by name (case-insensitive), or an error naming the choices. */
+async function findCategoryId(pantryId: number, name: string): Promise<number> {
+    const categories = await prisma.itemCategory.findMany({
+        orderBy: { sortOrder: 'asc' },
+        where: { deletedAt: null, pantryId },
+    });
+    const category = categories.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
+    if (category) return category.id;
+    throw new ToolError(
+        `No category "${name}". The categories are: ${categories.map((c) => c.name).join(', ') || 'none yet'}. ` +
+            'New ones are added in the Sous app.',
+    );
+}
+
 /** A live item of the household's pantry, by id or by name (case-insensitive). */
 async function findItem(householdId: number, ref: { itemId?: number; name?: string }) {
     if (!ref.itemId && !ref.name) throw new ToolError('Give an itemId or a name.');
@@ -36,6 +50,23 @@ async function findItem(householdId: number, ref: { itemId?: number; name?: stri
     return item;
 }
 
+/** Refuses a rename to a name another item of the pantry has: that would make a duplicate. */
+async function requireFreeName(item: { id: number; pantryId: number }, name: string) {
+    const taken = await prisma.pantryItem.findFirst({
+        where: {
+            deletedAt: null,
+            id: { not: item.id },
+            name: { equals: name, mode: 'insensitive' },
+            pantryId: item.pantryId,
+        },
+    });
+    if (taken) {
+        throw new ToolError(
+            `The pantry already has "${taken.name}" (id ${taken.id}). To combine them, use merge_pantry_items.`,
+        );
+    }
+}
+
 const status = (i: { isInShoppingList: boolean; isInStock: boolean; isLow: boolean }) => ({
     isInShoppingList: i.isInShoppingList,
     status: i.isInStock ? (i.isLow ? 'low' : 'in_stock') : 'out_of_stock',
@@ -48,10 +79,21 @@ export function registerPantryEditTools(server: McpServer) {
             annotations: WRITE,
             description:
                 'Change a pantry item: mark it in stock, running low or out of stock, set its quantity or ' +
-                'expiry date, or put it on or take it off the shopping list. Find it by itemId or by name; ' +
+                'expiry date, rename it, mark it a favorite, set its category, or put it on or take it off the ' +
+                'shopping list. Find it by itemId or by name; ' +
                 'with createIfMissing, a name the pantry doesn’t have adds a new item.',
             inputSchema: z.object({
                 ...itemRef,
+                category: z
+                    .string()
+                    .trim()
+                    .min(1)
+                    .max(100)
+                    .nullable()
+                    .optional()
+                    .describe(
+                        'One of the household’s categories (listed by get_pantry), or null for none.',
+                    ),
                 createIfMissing: z
                     .boolean()
                     .optional()
@@ -62,7 +104,21 @@ export function registerPantryEditTools(server: McpServer) {
                     .nullable()
                     .optional()
                     .describe('Expiry date (YYYY-MM-DD), or null to clear it.'),
+                favorite: z
+                    .boolean()
+                    .optional()
+                    .describe('Favorites go back on the shopping list when they’re used up.'),
                 householdId,
+                newName: z
+                    .string()
+                    .trim()
+                    .min(1)
+                    .max(100)
+                    .optional()
+                    .describe(
+                        'Rename the item. Recipes match items by name, so check that they still find it ' +
+                            '(set_ingredient_match fixes one that doesn’t).',
+                    ),
                 onShoppingList: z
                     .boolean()
                     .optional()
@@ -97,9 +153,22 @@ export function registerPantryEditTools(server: McpServer) {
                         );
                     }
                 }
+                if (args.newName) {
+                    if (!existing) throw new ToolError(`No pantry item "${args.name}" to rename.`);
+                    await requireFreeName(existing, args.newName);
+                }
+                const pantryId = existing?.pantryId ?? pantry.id;
+                const categoryId =
+                    args.category == null
+                        ? args.category
+                        : await findCategoryId(pantryId, args.category);
                 const item = await upsertPantryItem(household.id, {
-                    ...(existing ? { id: existing.id, name: existing.name } : { name: args.name! }),
-                    pantryId: existing?.pantryId ?? pantry.id,
+                    ...(existing
+                        ? { id: existing.id, name: args.newName ?? existing.name }
+                        : { name: args.name! }),
+                    pantryId,
+                    ...(categoryId !== undefined && { categoryId }),
+                    ...(args.favorite !== undefined && { isFavorite: args.favorite }),
                     ...(args.stock && {
                         isInStock: args.stock !== 'out_of_stock',
                         isLow: args.stock === 'low',
@@ -121,7 +190,9 @@ export function registerPantryEditTools(server: McpServer) {
                     created: !existing,
                     household,
                     item: {
+                        category: item.category?.name ?? null,
                         id: item.id,
+                        isFavorite: item.isFavorite,
                         name: item.name,
                         quantity: item.quantity,
                         ...status(item),

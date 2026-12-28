@@ -111,7 +111,8 @@ export function registerRecipeTools(server: McpServer) {
                 'always_have (never tracked), not_in_pantry (no matching item) or unparsed ("salt to taste"). useInstead names something the ' +
                 'household has and swaps for that ingredient (its swap groups); it counts as in the pantry, so ' +
                 'say which swap to use, and check it suits any allergies. swapsOff means this recipe doesn’t allow ' +
-                'swaps for that ingredient (set_recipe_swap).',
+                'swaps for that ingredient (set_recipe_swap). If an ingredient matches the wrong pantry item, fix it with ' +
+                'set_ingredient_match, using its name.',
             inputSchema: z.object({
                 householdId,
                 recipeId: z.number().int().positive().describe('A recipe id from search_recipes.'),
@@ -144,6 +145,7 @@ export function registerRecipeTools(server: McpServer) {
                     id: recipe.id,
                     ingredients: matches.map((m) => ({
                         line: m.ingredient.sentence,
+                        name: ingredientKey(m.ingredient),
                         optional: m.ingredient.optional,
                         pantryItem: m.pantryItem
                             ? { id: m.pantryItem.id, name: m.pantryItem.name }
