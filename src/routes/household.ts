@@ -9,6 +9,8 @@ import * as householdService from '../services/household';
 
 const router = Router();
 
+// The code alone says which household. The path's id is the one the user is in now: that's
+// what the apps send, since someone joining only has a code.
 router.post(
     '/household/:householdId/join',
     requireAuth(),
@@ -16,13 +18,11 @@ router.post(
     handle((req, res) => {
         const body = parseBody(res, JoinHouseholdSchema, req.body);
         if (!body) return;
-        // Demo households are throwaway sandboxes: nobody joins one, and a demo
-        // user can't join a real household.
-        if (isDemoUserId(req.userId) || req.household.demoExpiresAt) {
+        if (isDemoUserId(req.userId)) {
             res.status(403).json({ error: 'Not available in the demo' });
             return;
         }
-        return householdService.joinHousehold(req.userId, req.household.id, body.joinToken);
+        return householdService.joinHousehold(req.userId, body.joinToken);
     }),
 );
 

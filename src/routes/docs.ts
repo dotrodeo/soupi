@@ -251,10 +251,12 @@ registry.registerPath({
     responses: {
         200: { description: 'Joined household successfully' },
         400: { description: 'Invalid body or householdId' },
-        403: { description: 'Invalid join token' },
+        403: { description: 'Not available in the demo' },
+        404: { description: 'No household has this code' },
+        429: { description: 'Too many wrong codes' },
     },
     security: secured,
-    summary: 'Join a household with a token',
+    summary: 'Join the household with this code (the path has the current one)',
     tags: ['Household'],
 });
 
