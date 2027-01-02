@@ -21,7 +21,7 @@ router.get('/:householdId', requireAuth(), withHousehold(), (req, res) => {
     // default), so a flapping connection doesn't hammer the endpoint.
     res.write('retry: 10000\n\n');
 
-    addClient(req.household.id, res);
+    addClient(req.household.id, res, req.userId);
 
     // Send an initial event
     res.write(`data: ${JSON.stringify({ message: 'connected' })}\n\n`);

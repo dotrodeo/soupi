@@ -1,6 +1,6 @@
 # soupi
 
-Backend API for **Sous**, a shared household cooking app (recipes, meal plan, pantry,
+Backend API for **Soupson**, a shared household cooking app (recipes, meal plan, pantry,
 shopping list) with live sync between household members. The only client is the
 **sous-web** PWA (`dotrodeo/sous-web`). The native iOS app (`sous-swift`) is retired,
 so don't keep API shapes around just for it.
@@ -68,6 +68,11 @@ line into amount, unit and item.
   `demo_`; `User`/`Household.demoExpiresAt` is set, and an hourly job deletes them
   24 h later with everything in the household. Demos can't join or be joined, never
   get the import's AI fallback, and get `DEMO_AI_LIMIT` metered meal idea requests.
+- Leaving (`services/household.ts`): `POST /household/:id/leave` and `DELETE /user` take
+  someone out of a household, and the last one out deletes it with everything in it
+  (`deleteHouseholdData()`: add a new household table there). Deleting an account also
+  deletes its Clerk user, after our own data, so that a failure can be retried. `GET /user`
+  gives each household's `_count.members`, for the apps to warn with.
 - MCP (`/mcp`, `src/routes/mcp.ts` + `src/mcp/server.ts`, on only when
   `MCP_RESOURCE_URL` is set): an MCP server for AI assistants, MCP SDK v2
   (`@modelcontextprotocol/server`, stateless, a new `McpServer` per request). Auth is

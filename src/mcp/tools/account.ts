@@ -30,7 +30,7 @@ export async function getAccount(userId: string) {
         clerkProfile(userId),
     ]);
     if (!user) throw new ToolError(NO_ACCOUNT);
-    // Sous's stored names are a copy taken when each member's app last synced, so they can be
+    // Soupson's stored names are a copy taken when each member's app last synced, so they can be
     // blank or stale; prefer the live Clerk names.
     const others = [...new Set(user.households.flatMap((h) => h.members.map((m) => m.id)))].filter(
         (id) => id !== userId,
@@ -63,7 +63,7 @@ export function registerAccountTools(server: McpServer) {
         {
             annotations: { idempotentHint: true, openWorldHint: false, readOnlyHint: true },
             description:
-                'The signed-in Sous user: name (use firstName to address them), email, username, whether AI ' +
+                'The signed-in Soupson user: name (use firstName to address them), email, username, whether AI ' +
                 'features are on for them, and the households they belong to with each member’s name (the ' +
                 'default household is used when a tool takes no householdId).',
             title: 'Who am I',
@@ -88,7 +88,7 @@ async function clerkNames(ids: string[]) {
     return names;
 }
 
-/** The user's live Clerk profile (Sous's copy only updates when the app syncs), or null if Clerk can't be reached. */
+/** The user's live Clerk profile (Soupson's copy only updates when the app syncs), or null if Clerk can't be reached. */
 async function clerkProfile(userId: string) {
     try {
         const u = await clerkClient.users.getUser(userId);

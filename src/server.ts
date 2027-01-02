@@ -13,7 +13,7 @@ const server = app.listen(PORT, HOST, () => {
     logger.info(`🚀 Server running at http://${HOST}:${PORT}`);
     // Re-arm timer alerts that were pending when the server last stopped.
     startTimerScheduler().catch((err) => logger.error({ err }, 'timer alerts not armed'));
-    // Drop push subscriptions of devices that haven't opened Sous for 90 days.
+    // Drop push subscriptions of devices that haven't opened Soupson for 90 days.
     startSubscriptionPruning();
     // Delete demo households (and their users) once they expire.
     startDemoCleanup();

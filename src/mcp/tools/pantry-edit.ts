@@ -31,7 +31,7 @@ async function findCategoryId(pantryId: number, name: string): Promise<number> {
     if (category) return category.id;
     throw new ToolError(
         `No category "${name}". The categories are: ${categories.map((c) => c.name).join(', ') || 'none yet'}. ` +
-            'New ones are added in the Sous app.',
+            'New ones are added in the Soupson app.',
     );
 }
 

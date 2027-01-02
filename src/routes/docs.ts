@@ -157,6 +157,19 @@ registry.registerPath({
     tags: ['User'],
 });
 
+registry.registerPath({
+    method: 'delete',
+    path: '/user',
+    responses: {
+        204: { description: 'Account deleted, with the households only they were in' },
+        401: { description: 'Unauthorized' },
+        403: { description: 'Not available in the demo' },
+    },
+    security: secured,
+    summary: 'Delete the account and its sign-in, for good',
+    tags: ['User'],
+});
+
 // ─── Timer alerts (web push) ──────────────────────────────────────────────────
 
 const TimerIdParam = z.object({
@@ -257,6 +270,20 @@ registry.registerPath({
     },
     security: secured,
     summary: 'Join the household with this code (the path has the current one)',
+    tags: ['Household'],
+});
+
+registry.registerPath({
+    method: 'post',
+    path: '/household/{householdId}/leave',
+    request: { params: householdParams },
+    responses: {
+        200: { description: 'The household switched to, and whether the one left was deleted' },
+        403: { description: 'Not a member, or not available in the demo' },
+        409: { description: 'The only member of their only household' },
+    },
+    security: secured,
+    summary: 'Leave a household; the last member leaving deletes it',
     tags: ['Household'],
 });
 
