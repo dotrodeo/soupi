@@ -19,23 +19,23 @@ const mockHousehold = {
 };
 
 describe('joinHousehold()', () => {
-    it('normalizes the join token then fetches by id and joinToken and runs transaction', async () => {
-        prismaMock.household.findUniqueOrThrow.mockResolvedValue(mockHousehold);
+    it('normalizes the join token then finds the household by it and runs transaction', async () => {
+        prismaMock.household.findFirstOrThrow.mockResolvedValue(mockHousehold);
         prismaMock.$transaction.mockResolvedValue([null, mockHousehold] as never);
 
         // Pass a lowercase/whitespace token; it should be trimmed + uppercased.
-        const result = await joinHousehold('user_1', 1, '  fern-2931 ');
+        const result = await joinHousehold('user_1', '  fern-2931 ');
 
-        expect(prismaMock.household.findUniqueOrThrow).toHaveBeenCalledWith({
-            where: { id: 1, joinToken: 'FERN-2931' },
+        expect(prismaMock.household.findFirstOrThrow).toHaveBeenCalledWith({
+            where: { deletedAt: null, demoExpiresAt: null, joinToken: 'FERN-2931' },
         });
         expect(prismaMock.$transaction).toHaveBeenCalledOnce();
         expect(result).toEqual(mockHousehold);
     });
 
     it('throws when household is not found', async () => {
-        prismaMock.household.findUniqueOrThrow.mockRejectedValue(new Error('Not found'));
+        prismaMock.household.findFirstOrThrow.mockRejectedValue(new Error('Not found'));
 
-        await expect(joinHousehold('user_1', 99, 'bad-token')).rejects.toThrow('Not found');
+        await expect(joinHousehold('user_1', 'bad-token')).rejects.toThrow('Not found');
     });
 });

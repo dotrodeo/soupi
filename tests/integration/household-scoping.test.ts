@@ -669,6 +669,49 @@ describe("B's ids under A's own household are refused, and B is unchanged", () =
     });
 });
 
+describe('joining a household with its code', () => {
+    // The apps send the household the user is in now: someone joining only has a code.
+    const join = (joinToken: string) =>
+        call('POST', `/household/${A.household.id}/join`, { joinToken });
+    const members = async () => {
+        const household = await prisma.household.findUniqueOrThrow({
+            include: { members: true },
+            where: { id: B.household.id },
+        });
+        return household.members.map((m) => m.id).sort();
+    };
+
+    it('adds the user and switches them to it', async () => {
+        const { json, status } = await join(' join-b ');
+
+        expect(status).toBe(200);
+        expect(json).toMatchObject({ id: B.household.id, name: 'house b' });
+        expect(await members()).toEqual([A.user.id, B.user.id]);
+        const user = await prisma.user.findUniqueOrThrow({ where: { id: A.user.id } });
+        expect(user.defaultHouseholdId).toBe(B.household.id);
+    });
+
+    it("can't join a demo or a deleted household", async () => {
+        for (const data of [{ demoExpiresAt: new Date(9e12) }, { deletedAt: new Date() }]) {
+            await prisma.household.update({ data, where: { id: B.household.id } });
+            expect((await join('JOIN-B')).status).toBe(404);
+            await prisma.household.update({
+                data: { deletedAt: null, demoExpiresAt: null },
+                where: { id: B.household.id },
+            });
+        }
+        expect(await members()).toEqual([B.user.id]);
+    });
+
+    it('stops someone guessing codes', async () => {
+        const statuses = new Set<number>();
+        for (let i = 0; i < 11; i++) statuses.add((await join(`GUESS-${i}`)).status);
+        expect([...statuses]).toEqual([404, 429]);
+        expect((await join('JOIN-B')).status).toBe(429);
+        expect(await members()).toEqual([B.user.id]);
+    });
+});
+
 describe("AI features need the user's own aiEnabled flag", () => {
     const savedKey = process.env.ANTHROPIC_API_KEY;
     beforeEach(() => {

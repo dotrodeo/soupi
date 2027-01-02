@@ -64,6 +64,16 @@ const mealIdeasRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
 });
 
+// Join codes are short enough to guess with enough tries, so wrong ones are limited.
+const joinRateLimit = rateLimit({
+    legacyHeaders: false,
+    limit: 10,
+    message: { error: 'Too many tries, please try again later.' },
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-8',
+    windowMs: 15 * 60 * 1000,
+});
+
 // Each demo creates a household full of sample data: a few per visitor.
 const demoRateLimit = rateLimit({
     legacyHeaders: false,
@@ -119,6 +129,7 @@ app.use(
     recipeImportRateLimit,
 );
 app.use('/household/:householdId/meal-ideas', mealIdeasRateLimit);
+app.use('/household/:householdId/join', joinRateLimit);
 app.use('/household', generalRateLimit);
 app.use(
     householdRoutes,
