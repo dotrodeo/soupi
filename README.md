@@ -1,6 +1,6 @@
 # soupi
 
-The API server for **Sous**, a cooking app for households. Members share one recipe
+The API server for **Soupson**, a cooking app for households. Members share one recipe
 box, meal plan, pantry and shopping list, and changes show up on everyone's devices
 as they happen. The web app is [sous-web](https://github.com/dotrodeo/sous-web).
 
@@ -99,7 +99,7 @@ emailed code, so enable those in your Clerk application. Development keys
 ## MCP
 
 soupi can serve an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp`, so an AI
-assistant such as Claude can read and update your Sous data. It uses the stateless
+assistant such as Claude can read and update your Soupson data. It uses the stateless
 Streamable HTTP transport, and Clerk is the OAuth authorization server: the assistant
 sends you to your Clerk sign-in page, and soupi accepts only Clerk OAuth access tokens
 issued for this endpoint.

@@ -44,7 +44,7 @@ export function mcpRoutes({
         `/.well-known/oauth-protected-resource${path}`,
         limit,
         protectedResourceMetadataHandler({
-            properties: { resource_name: 'Sous' },
+            properties: { resource_name: 'Soupson' },
             resourceUrl,
         }),
     );

@@ -21,7 +21,7 @@ describe('mcpRoutes', () => {
         const body = await res.json();
         expect(body.resource).toBe(state.resourceUrl);
         expect(body.authorization_servers).toEqual(['https://clerk.sous.example']);
-        expect(body.resource_name).toBe('Sous');
+        expect(body.resource_name).toBe('Soupson');
     });
 
     it('answers a request without a token with a 401 challenge', async () => {
@@ -124,7 +124,7 @@ describe('mcpRoutes', () => {
         await client.close();
     });
 
-    it("whoami falls back to Sous's copy when Clerk can't be reached", async () => {
+    it("whoami falls back to Soupson's copy when Clerk can't be reached", async () => {
         getUser.mockRejectedValue(new Error('clerk down'));
         getUserListWithoutCount.mockRejectedValue(new Error('clerk down'));
         prismaMock.user.findFirst.mockResolvedValue({
@@ -164,7 +164,7 @@ describe('mcpRoutes', () => {
         await client.close();
     });
 
-    it('whoami explains when the user has no Sous account', async () => {
+    it('whoami explains when the user has no Soupson account', async () => {
         prismaMock.user.findFirst.mockResolvedValue(null);
         const client = await connect(GOOD_TOKEN);
         const result = await client.callTool({ arguments: {}, name: 'whoami' });

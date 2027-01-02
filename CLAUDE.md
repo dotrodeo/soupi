@@ -1,6 +1,6 @@
 # soupi
 
-Backend API for **Sous**, a shared household cooking app (recipes, meal plan, pantry,
+Backend API for **Soupson**, a shared household cooking app (recipes, meal plan, pantry,
 shopping list) with live sync between household members. The only client is the
 **sous-web** PWA (`dotrodeo/sous-web`). The native iOS app (`sous-swift`) is retired,
 so don't keep API shapes around just for it.

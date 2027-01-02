@@ -77,7 +77,7 @@ export async function resolveHousehold(
     if (!household) {
         throw new ToolError(
             householdId == null
-                ? 'You are not in a household yet. Open the Sous app to set one up.'
+                ? 'You are not in a household yet. Open the Soupson app to set one up.'
                 : `No household ${householdId} among yours. Call whoami to list them.`,
         );
     }
@@ -85,7 +85,7 @@ export async function resolveHousehold(
 }
 
 export const NO_ACCOUNT =
-    'This account has no Sous data yet. Open the Sous app and sign in once, then try again.';
+    'This account has no Soupson data yet. Open the Soupson app and sign in once, then try again.';
 
 type ToolResult = {
     content: { text: string; type: 'text' }[];
