@@ -5,7 +5,11 @@ import { SSEMessageType } from './constants';
 
 export const clientsByHousehold = new Map<number, Response[]>();
 
-export function addClient(householdId: number, res: Response) {
+/** Whose stream each one is, to end it when they leave the household. */
+const owners = new WeakMap<Response, string>();
+
+export function addClient(householdId: number, res: Response, userId?: string) {
+    if (userId) owners.set(res, userId);
     if (!clientsByHousehold.has(householdId)) clientsByHousehold.set(householdId, []);
     clientsByHousehold.get(householdId)!.push(res);
 
@@ -32,4 +36,10 @@ export async function broadcast<T>(
     clients.forEach((res) => res.write(`data: ${JSON.stringify(message)}\n\n`));
 
     return data;
+}
+
+/** Ends a user's streams of a household they're no longer in. */
+export function dropClients(householdId: number, userId: string) {
+    const clients = clientsByHousehold.get(householdId) ?? [];
+    clients.filter((res) => owners.get(res) === userId).forEach((res) => res.end());
 }

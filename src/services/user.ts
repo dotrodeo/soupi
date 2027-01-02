@@ -1,10 +1,16 @@
 import { User as ClerkUser } from '@clerk/express';
-import { User } from '@prisma/client';
+import { Prisma, User } from '@prisma/client';
 
 import prisma from '../../prisma';
-import { DEFAULT_CATEGORIES, DEFAULT_SWAP_GROUPS, SSEMessageType } from '../../utils/constants';
+import { SSEMessageType } from '../../utils/constants';
 import { generateUniqueJoinCode } from '../../utils/joinCode';
 import { broadcast } from '../../utils/sse';
+import { newHousehold } from './household';
+
+/** With how many people are in each: leaving one as its last member deletes it. */
+const withHouseholds = {
+    households: { include: { _count: { select: { members: true } } } },
+} satisfies Prisma.UserInclude;
 
 export async function createUser(user: ClerkUser): Promise<User> {
     return prisma.$transaction(async (tx) => {
@@ -14,34 +20,12 @@ export async function createUser(user: ClerkUser): Promise<User> {
                 clerkId: user.id,
                 email: user.emailAddresses?.[0]?.emailAddress || '',
                 households: {
-                    create: {
-                        joinToken,
-                        name: 'My Household',
-                        pantries: {
-                            create: {
-                                isDefault: true,
-                                itemCategories: {
-                                    create: DEFAULT_CATEGORIES,
-                                },
-                                name: 'My Pantry',
-                            },
-                        },
-                        plans: {
-                            create: {
-                                planDays: {
-                                    create: {
-                                        date: null,
-                                    },
-                                },
-                            },
-                        },
-                        swapGroups: { create: DEFAULT_SWAP_GROUPS },
-                    },
+                    create: newHousehold(joinToken),
                 },
                 id: user.id,
                 name: user.fullName || '',
             },
-            include: { households: true },
+            include: withHouseholds,
         });
 
         const householdId = created.households?.[0]?.id;
@@ -49,9 +33,7 @@ export async function createUser(user: ClerkUser): Promise<User> {
 
         const updated = await tx.user.update({
             data: { defaultHouseholdId: householdId },
-            include: {
-                households: true,
-            },
+            include: withHouseholds,
             where: { id: created.id },
         });
 
@@ -61,9 +43,7 @@ export async function createUser(user: ClerkUser): Promise<User> {
 
 export async function getById(id: string): Promise<null | User> {
     return prisma.user.findUnique({
-        include: {
-            households: true,
-        },
+        include: withHouseholds,
         where: { id },
     });
 }
@@ -88,7 +68,7 @@ export async function sync(user: ClerkUser): Promise<User> {
                     email: user.emailAddresses[0]?.emailAddress || '',
                     name: user.fullName || '',
                 },
-                include: { households: true },
+                include: withHouseholds,
                 where: { id: existing.id },
             });
         },
@@ -113,9 +93,7 @@ export async function updateUser(id: string, patch: Partial<User>): Promise<User
 
             return prisma.user.update({
                 data: patch,
-                include: {
-                    households: true,
-                },
+                include: withHouseholds,
                 where: { id },
             });
         },

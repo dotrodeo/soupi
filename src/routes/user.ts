@@ -6,6 +6,7 @@ import { currentUserId } from '../middleware/auth';
 import { handle, parseBody } from '../middleware/handle';
 import requireAuth from '../middleware/require-auth';
 import { UpdateUserSchema } from '../schemas';
+import * as householdService from '../services/household';
 import * as userService from '../services/user';
 
 const router = Router();
@@ -51,6 +52,26 @@ router.post(
         }
         const user = await clerkClient.users.getUser(userId!);
         return userService.sync(user);
+    }),
+);
+
+// Our data first: if Clerk then fails, the person is still signed in and can try again.
+router.delete(
+    '/',
+    requireAuth(),
+    handle(async (req, res) => {
+        const userId = currentUserId(req)!;
+        if (isDemoUserId(userId)) {
+            res.status(403).json({ error: 'Not available in the demo' });
+            return;
+        }
+        await householdService.deleteUser(userId);
+        try {
+            await clerkClient.users.deleteUser(userId);
+        } catch (error) {
+            // Already gone, from an earlier try.
+            if ((error as { status?: number }).status !== 404) throw error;
+        }
     }),
 );
 

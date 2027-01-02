@@ -18,6 +18,7 @@ import {
     DEMO_RECIPES,
     DemoStock,
 } from './demo-data';
+import { deleteHouseholdData } from './household';
 import { disarm } from './timer-scheduler';
 
 export const DEMO_TTL_MS = 24 * 60 * 60 * 1000;
@@ -196,23 +197,7 @@ export async function deleteExpiredDemos(now = new Date()): Promise<number> {
     });
 
     for (const { id: householdId } of households) {
-        const inHousehold = { householdId };
-        const inPantry = { pantry: inHousehold };
-        await prisma.$transaction([
-            prisma.ingredientLink.deleteMany({ where: inHousehold }),
-            prisma.mealIdeaDismissal.deleteMany({ where: inHousehold }),
-            prisma.planDay.deleteMany({ where: { plan: inHousehold } }),
-            prisma.plan.deleteMany({ where: inHousehold }),
-            // Meal items go with their meal (onDelete: Cascade).
-            prisma.meal.deleteMany({ where: inHousehold }),
-            prisma.ingredient.deleteMany({ where: { recipe: inHousehold } }),
-            prisma.recipe.deleteMany({ where: inHousehold }),
-            prisma.recipeTag.deleteMany({ where: inHousehold }),
-            prisma.pantryItem.deleteMany({ where: inPantry }),
-            prisma.itemCategory.deleteMany({ where: inPantry }),
-            prisma.pantry.deleteMany({ where: inHousehold }),
-            prisma.household.delete({ where: { id: householdId } }),
-        ]);
+        await prisma.$transaction((tx) => deleteHouseholdData(tx, householdId));
     }
 
     if (users.length > 0) {

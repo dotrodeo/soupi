@@ -26,4 +26,22 @@ router.post(
     }),
 );
 
+router.post(
+    '/household/:householdId/leave',
+    requireAuth(),
+    withHousehold(),
+    handle(async (req, res) => {
+        if (isDemoUserId(req.userId)) {
+            res.status(403).json({ error: 'Not available in the demo' });
+            return;
+        }
+        const left = await householdService.leaveHousehold(req.userId, req.household.id);
+        if (!left) {
+            res.status(409).json({ error: 'You are the only one in your only household' });
+            return;
+        }
+        return left;
+    }),
+);
+
 export default router;
