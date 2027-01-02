@@ -72,6 +72,8 @@ router.delete(
             // Already gone, from an earlier try.
             if ((error as { status?: number }).status !== 404) throw error;
         }
+        // Another of their devices may have asked for the user meanwhile, which makes a new one.
+        await householdService.deleteUser(userId);
     }),
 );
 

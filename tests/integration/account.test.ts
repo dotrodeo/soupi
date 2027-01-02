@@ -160,6 +160,13 @@ describe('DELETE /user', () => {
         expect((await as('user_b', 'GET', `/household/${houseA}/recipes`)).status).toBe(200);
     });
 
+    it('leaves nothing when another of their phones signs up again meanwhile', async () => {
+        clerkDelete.mockImplementationOnce(async () => signUp('a'));
+        expect((await as('user_a', 'DELETE', '/user')).status).toBe(204);
+        expect(await prisma.user.count()).toBe(1);
+        expect(await prisma.household.count()).toBe(1);
+    });
+
     it('can be tried again when Clerk fails', async () => {
         clerkDelete.mockRejectedValueOnce(new Error('clerk is down'));
         expect((await as('user_a', 'DELETE', '/user')).status).toBe(500);
